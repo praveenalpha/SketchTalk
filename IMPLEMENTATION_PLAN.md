@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, and the empty dashboard are implemented and QA signed off; creator-profile onboarding is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, and creator-profile onboarding are complete; API foundation is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -17,9 +17,9 @@ Each step is intended to be small enough to understand and review in one sitting
 ## Current position
 
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
-- [ ] **Step 1 — Prepare the local development environment.** Install a supported Node.js/npm version, install workspace dependencies, and confirm the web/API shells start. No application behavior is added.
+- [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 5.1 adds an optional educator/developer/storyteller/other preference to the signed-in dashboard. The previous authentication/dashboard slice has QA sign-off. The preference is optional, can be skipped, and can be changed later. The repository rules have been extended to permit only this allowlisted owner profile field; publish the updated rules in Firebase Console before trying to save a choice. Project creation and backend token verification remain later steps.
+**Current focus:** The signed-in dashboard now saves an optional educator/developer/storyteller/other preference. The updated owner-only Firestore rules are published. Step 6.1 selects Fastify for the API; next, Step 6.2 will add Firebase Admin ID-token verification and consistent safe errors before any project endpoint is exposed.
 
 ## MVP feature map
 
@@ -59,13 +59,13 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **4.2 Implement Google sign-in.** Add the Google provider flow and understandable loading/error/cancel states.
 - [x] **4.3 Implement sign-out.** Add a dashboard sign-out action with loading and error states.
 - [x] **4.4 Protect signed-in routes.** Send signed-out visitors away from `/dashboard` and route authenticated users into the dashboard after profile setup.
-- [ ] **5.1 Add first-run creator profile choice.** Save educator/developer/storyteller/other preference and allow skipping or changing it later.
+- [x] **5.1 Add first-run creator profile choice.** Save educator/developer/storyteller/other preference and allow skipping or changing it later.
 
-**Step 5.1 behavior and acceptance:** Show the four optional choices on the dashboard when no preference is saved. Saving persists only `creatorType` and `updatedAt` to the signed-in owner's profile; refresh restores the choice. A saved choice can be changed. “Skip for now” leaves the preference unset and provides a way to choose later. Show a clear retryable error if Firestore rejects the save. The updated owner-only rule accepts only the four listed values and continues rejecting extra profile fields. Firebase Console must receive the updated rule before live saves can work.
+**Step 5.1 behavior and acceptance:** Show the four optional choices on the dashboard when no preference is saved. Saving persists only `creatorType` and `updatedAt` to the signed-in owner's profile; refresh restores the choice. A saved choice can be changed. “Skip for now” leaves the preference unset and provides a way to choose later. Show a clear retryable error if Firestore rejects the save. The published owner-only rule accepts only the four listed values and continues rejecting extra profile fields.
 
 ### Phase 2 — API, data, and projects
 
-- [ ] **6.1 Select the API framework.** Compare a minimal Node framework against the architecture needs; record the decision before adding dependencies.
+- [x] **6.1 Select the API framework.** Compared Node's HTTP server, Express, and Fastify; selected Fastify and recorded ADR-011 before adding dependencies.
 - [ ] **6.2 Configure Firebase Admin and token verification.** Verify Firebase ID tokens at the API boundary; add safe error responses and request IDs.
 - [ ] **6.3 Connect Firestore in local development.** Configure emulator/project selection and keep production credentials out of local files.
 - [ ] **6.4 Add API authorization helpers.** Derive the user UID from the verified token and centralize owner checks.

@@ -292,6 +292,17 @@ Do not record user content in routine logs. For support debugging, provide an ex
 | ADR-008 | Keep video objects private and issue short-lived signed URLs | Selected | Owner-only preview/download and controllable retention |
 | ADR-009 | Use Cloudflare R2 for video artifacts | Provisional | Lower download egress exposure, with additional provider integration |
 | ADR-010 | 720p, 16:9, 24 fps; initial artifact retention 30 days | Proposed | Matches the sample and constrains render/storage cost; confirm during MVP implementation |
+| ADR-011 | Use Fastify 5 for the HTTP API | Selected | Static JSON Schemas cover request validation and response serialization; lifecycle hooks and generated request IDs fit the API's authentication and error-handling needs |
+
+### ADR-011 — Fastify for the HTTP API
+
+**Decision:** Use Fastify 5 with TypeScript for the SketchTalk API.
+
+**Alternatives considered:** Node's built-in `http` server has no runtime dependency but would require custom routing, body parsing, validation, request IDs, and error handling. Express provides flexible routing and middleware, but request validation and response schemas would require separate conventions and packages. Fastify provides schema-based validation/serialization, lifecycle hooks, and a request ID by default, which maps directly to the API contract's validation, authentication, response, and traceability requirements.
+
+**Guardrails:** Route schemas are trusted, version-controlled application code; never accept schemas from users or AI providers. Use schemas to reject unexpected request fields and prevent internal fields from leaking in responses. Normalize validation and internal failures to the documented `application/problem+json` shape. Generate request IDs at the API boundary and never use them as authentication evidence.
+
+**Consequences:** The API adds Fastify and its schema tooling when implementation begins. The existing health endpoint will be migrated first, then Firebase ID-token verification and product routes will be added. See the official [Fastify validation and serialization guide](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/), [hooks guide](https://fastify.dev/docs/latest/Reference/Hooks/), and [logging guide](https://fastify.dev/docs/latest/Reference/Logging/).
 
 ## 14. Open decisions for review
 
