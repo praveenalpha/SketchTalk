@@ -239,7 +239,7 @@ Creates a project and its first immutable brief version in one database transact
 }
 ```
 
-`title` may be omitted; the server creates a short suggested title. `language`, `voiceId`, and `visualStyleId` may use server defaults if omitted. `description` is required. Duration must be `30`, `60`, or `90`.
+`title` may be omitted; the server derives a short title from the first sentence (up to 10 words/80 characters). `language`, `voiceId`, and `visualStyleId` may use server defaults if omitted: `en`, `en-IN-Neural2-A`, and `diagram-v1`. The alternate supported voice ID is `en-US-Neural2-A`. Voice IDs are provisional until the narration feasibility step. `description` is required and trimmed; it must contain 1–10,000 Unicode code points. Duration is required and must be `30`, `60`, or `90`. Unknown request fields are rejected. A successful create writes the project and brief revision 1 atomically under the UID from the verified token.
 
 **Response — `201 Created`**
 
@@ -581,11 +581,13 @@ Returns `404` if the resource is not owned by the caller; `409 artifact_not_read
 
 ## 6. Common validation rules
 
-- `description`: required on project create and brief replacement; proposed maximum 10,000 Unicode characters; trim surrounding whitespace and reject empty text.
+- `description`: required on project create and brief replacement; maximum 10,000 Unicode code points; trim surrounding whitespace and reject empty text.
 - `targetDurationSeconds`: integer enum `30`, `60`, `90` only.
 - `language`: `en` only for MVP.
 - `voiceId` and `visualStyleId`: must match server-side allowlists; unknown values return `422 unsupported_option`.
-- `title`: maximum 120 characters after trimming; no control characters.
+- `title`: maximum 120 Unicode code points after trimming; no control characters. If omitted on project create, derive it from the description and sanitize control characters.
+- MVP voice allowlist: `en-IN-Neural2-A` and `en-US-Neural2-A` (provisional pending TTS feasibility); default `en-IN-Neural2-A`.
+- MVP visual style allowlist: `diagram-v1`; this is the default.
 - Scene count: proposed maximum 12. Scene IDs unique within plan; order contiguous; duration positive and bounded; sum must be close to target duration.
 - Visual payload: schema version and discriminated `type` must be allowlisted. Enforce payload size, node/item count, string length, and safe numeric ranges.
 - `contentHash`: computed by server from canonicalized plan content/settings; server ignores a client-computed hash except when checking approval/version staleness.

@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, and API authorization helpers are complete; shared project types are in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, and shared project types are complete; project creation is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 7.1 defines compile-time API types for project summaries, project resources, brief summaries, create-project requests, and paginated project lists. Steps 6.2–6.4 have been accepted. Runtime validation of incoming API JSON will be added with the corresponding endpoint steps; no product project routes exist yet.
+**Current focus:** Step 7.2 adds the authenticated project-create route and its first immutable brief version in Firestore. Steps 6.2–6.4 and 7.1 have been accepted. Runtime request validation is implemented at the route boundary; the endpoint is the first product project route.
 
 ## MVP feature map
 
@@ -79,10 +79,12 @@ Each step is intended to be small enough to understand and review in one sitting
 **Steps 6.2–6.3 review status:** Accepted after the November 29 QA follow-up and local emulator verification. Browser-driven Google sign-in remains an additional UI check, separate from the completed API token, UID propagation, emulator configuration, and Firestore owner-rule checks.
 
 **Step 6.4 behavior and acceptance:** API handlers use `requireAuthenticatedUser(request)` for the verified user; use `requireResourceOwner(request, ownerUid)` after loading an owner-scoped resource. Missing authentication returns generic 401. Missing, malformed, or mismatched owner IDs return the same generic 404, avoiding resource-existence disclosure. The helper returns the authenticated user to support subsequent path construction. No project endpoint is introduced by this step.
-- [ ] **7.1 Define shared project types.** Add resource types from the API contract without exposing Firestore document shapes to the browser.
+- [x] **7.1 Define shared project types.** Add resource types from the API contract without exposing Firestore document shapes to the browser.
 
 **Step 7.1 behavior and acceptance:** Keep compile-time TypeScript types in the shared contracts package for supported duration and workflow stage values, project brief/resource/list views, and the create-project request. API response types use ISO timestamp strings and opaque IDs, and omit Firestore-only fields including owner UID and schema metadata. These types do not replace runtime request validation, which is implemented with the corresponding endpoint.
 - [ ] **7.2 Create a project.** Implement one authenticated create-project endpoint and its persistence path.
+
+**Step 7.2 behavior and acceptance:** `POST /v1/projects` requires the verified Firebase user, validates a trimmed description (1–10,000 Unicode code points), required duration (30/60/90), optional bounded/control-free title, and allowlisted language/voice/visual settings. Defaults are English, Indian-English Neural2-A, and `diagram-v1`. It generates an opaque project ID and brief-version ID, writes the owner-scoped project plus revision-1 brief atomically, and returns the API `ProjectResource` view without Firestore-only fields. Missing auth returns 401; invalid request returns 422; unsupported settings return 422; Firestore failure returns a safe 503. No list/read/update/delete endpoint is added in this step.
 - [ ] **7.3 List the current user’s projects.** Return only owner-scoped summaries with stable status and timestamps.
 - [ ] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.
 - [ ] **7.5 Rename a project.** Add title update with bounds and save feedback.

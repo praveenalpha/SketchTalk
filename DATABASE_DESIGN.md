@@ -129,6 +129,8 @@ Immutable snapshot of a saved brief and generation settings. A new snapshot is c
 
 Keep old snapshots at least while their reviews/plans/generations are retained. This provides reproducibility and makes the source for a generated video auditable.
 
+Project creation writes the parent project and revision-1 brief in one Firestore transaction. The API generates both opaque IDs, sets `createdBy` from the verified Firebase UID, and computes the initial `contentHash` server-side.
+
 ### 4.4 `projects/{projectId}/reviews/{reviewId}`
 
 AI review result tied to one exact brief version. Review content is advisory, not a correctness guarantee.

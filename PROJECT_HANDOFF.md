@@ -94,14 +94,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 6.2 (Firebase Admin token verification and API errors): user accepted after QA blockers were fixed; emulator token and UID propagation verified.
 - Step 6.3 (Firestore access for local API development): user accepted; emulator available and owner profile create/read verified through REST. Browser Google sign-in UI remains an additional manual check.
 - Step 6.4 (API authorization helpers): implemented and accepted by the user; shared helpers return verified identity and enforce generic 404 owner mismatch behavior.
-- Step 7.1 (shared project types): implemented locally; review the shared contracts package and API shape alignment before proceeding to project endpoints.
-- Project APIs and every later workflow feature: planned, not implemented.
+- Step 7.1 (shared project types): user accepted after QA sign-off; public project/brief/list request and response types are in `packages/contracts`.
+- Step 7.2 (create project): implemented locally; review `apps/api/src/projects/createProject.ts` and the `POST /v1/projects` contract before continuing.
+- Project creation (`POST /v1/projects`): implemented locally in Step 7.2 and awaiting review. Project listing, loading, rename/delete, brief review, plan editing, and video generation remain planned.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `84d85b4` (`feat(api): add reusable authorization helpers`). It includes the emulator configuration, API port correction, auth QA fixes, and Step 6.4. The shared project type definitions in this checkpoint are local changes awaiting commit/push.
+The latest observed `origin/main` is `f4f99f6` (`feat(contracts): define shared project API types`). It includes the emulator configuration, API port correction, auth QA fixes, Step 6.4, and Step 7.1. The project creation endpoint in this checkpoint is local work awaiting commit/push.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -110,7 +111,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the Step 7.1 contracts commit after it is reviewed and pushed. Do not reset or force-push.
+Verify the remote branch contains the Step 7.2 project creation commit after it is reviewed and pushed. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -119,14 +120,14 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 1. Sign in to the ChatGPT Business account/workspace in the desktop app.
 2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
-4. Confirm the checked-out branch and latest commit. If cloning before pending local commits are pushed, the remote will not include the Step 7.1 shared project types.
+4. Confirm the checked-out branch and latest commit. If cloning before pending local commits are pushed, the remote will not include the project creation endpoint.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Review Step 6.3, then launch the local emulators and validate web profile persistence plus Firebase token verification. Ask the assistant to continue from the current checkpoint and follow the one-step-at-a-time process.
+6. Review Step 7.2 project creation and continue one numbered feature at a time. The next planned step is 7.3, listing the current user's projects.
 
 ## 8. Immediate next actions
 
-1. Review Step 6.3 configuration in `firebase.json`, the web Firebase client, and `apps/api/src/firebase/`.
-2. Install the Firebase CLI and Java if needed, then start Auth/Firestore using the demo project and validate the local flow.
-3. Review Step 7.1 contracts, then implement project creation as Step 7.2.
-4. Push the Step 7.1 commit after GitHub authentication is available.
+1. Review `POST /v1/projects` in `apps/api/src/projects/createProject.ts` and its acceptance notes in `IMPLEMENTATION_PLAN.md`.
+2. Verify build and emulator persistence when QA review is requested; confirm both project and revision-1 brief appear under the authenticated user's Firestore path.
+3. After Step 7.2 review, implement project listing as Step 7.3.
+4. Push the Step 7.2 commit after GitHub authentication is available.
 
