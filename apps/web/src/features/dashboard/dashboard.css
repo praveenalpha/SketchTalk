@@ -65,10 +65,13 @@
 .dashboard-project-action:hover { background: var(--violet-light); }
 .dashboard-project-delete { color: #a0483c; }
 .dashboard-project-delete:hover { background: #fff0ed; }
-.dashboard-inline-rename { display: flex; align-items: center; gap: 5px; }
+.dashboard-inline-rename { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .dashboard-inline-rename input { width: min(340px, 45vw); min-height: 34px; padding: 5px 9px; border: 1px solid #cfc5ef; border-radius: 8px; color: var(--ink); font: inherit; font-size: 14px; }
 .dashboard-inline-rename button, .dashboard-delete-confirm button { min-height: 32px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--violet); background: white; cursor: pointer; font-size: 11px; font-weight: 700; }
 .dashboard-inline-rename button:disabled, .dashboard-delete-confirm button:disabled { opacity: .6; cursor: wait; }
+.dashboard-field-count { justify-self: end; color: var(--muted); font-size: 10px; }
+.dashboard-field-count.is-over-limit { color: #a0483c; font-weight: 750; }
+.dashboard-inline-rename .dashboard-field-count { flex: 0 0 100%; text-align: right; }
 .dashboard-delete-confirm { display: flex; align-items: center; justify-content: end; gap: 7px; padding: 9px 11px; border: 1px solid #f3d0c9; border-radius: 11px; color: #843d33; background: #fff8f6; font-size: 11px; }
 .dashboard-delete-confirm button:first-of-type { border-color: #e7b3aa; color: white; background: #a4483c; }
 .dashboard-success { margin: 0 0 16px; color: #246b5d; font-size: 13px; }

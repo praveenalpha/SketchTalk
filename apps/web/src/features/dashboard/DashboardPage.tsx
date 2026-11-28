@@ -37,6 +37,10 @@ function formatUpdatedAt(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
+function codePointCount(value: string): number {
+  return Array.from(value.trim()).length;
+}
+
 export function DashboardPage() {
   const { user, creatorType, isLoading, profileError, retryProfile, saveCreatorType, signOut } = useAuth();
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -378,9 +382,10 @@ export function DashboardPage() {
                   {editingProjectId === project.id ? (
                     <form className="dashboard-inline-rename" onSubmit={(event) => void handleRenameProject(event, project.id)}>
                       <label className="visually-hidden" htmlFor={`rename-${project.id}`}>Project title</label>
-                      <input id={`rename-${project.id}`} value={renameTitle} maxLength={120} onChange={(event) => setRenameTitle(event.target.value)} required autoFocus />
-                      <button type="submit" disabled={isRenamingProject}>{isRenamingProject ? 'Saving…' : 'Save'}</button>
+                      <input id={`rename-${project.id}`} value={renameTitle} onChange={(event) => setRenameTitle(event.target.value)} required autoFocus aria-describedby={`rename-count-${project.id}`} />
+                      <button type="submit" disabled={isRenamingProject || !renameTitle.trim() || codePointCount(renameTitle) > 120}>{isRenamingProject ? 'Saving…' : 'Save'}</button>
                       <button type="button" onClick={() => setEditingProjectId(null)} disabled={isRenamingProject}>Cancel</button>
+                      <span className={`dashboard-field-count${codePointCount(renameTitle) > 120 ? ' is-over-limit' : ''}`} id={`rename-count-${project.id}`}>{codePointCount(renameTitle)}/120 characters</span>
                     </form>
                   ) : <h3>{project.title}</h3>}
                   <p>Updated {formatUpdatedAt(project.updatedAt)}</p>
@@ -429,9 +434,11 @@ export function DashboardPage() {
             <p className="dashboard-create-intro">Give your idea a name and a little context. You can refine it later.</p>
             <form onSubmit={(event) => void handleCreateProject(event)}>
               <label htmlFor="new-project-title">Project name <span>(optional)</span></label>
-              <input id="new-project-title" value={createTitle} maxLength={120} onChange={(event) => setCreateTitle(event.target.value)} placeholder="e.g. How rainbows form" autoFocus />
+              <input id="new-project-title" value={createTitle} onChange={(event) => setCreateTitle(event.target.value)} placeholder="e.g. How rainbows form" autoFocus aria-describedby="new-project-title-count" />
+              <span className={`dashboard-field-count${codePointCount(createTitle) > 120 ? ' is-over-limit' : ''}`} id="new-project-title-count">{codePointCount(createTitle)}/120 characters</span>
               <label htmlFor="new-project-description">Describe your idea</label>
-              <textarea id="new-project-description" value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} minLength={1} maxLength={10000} required rows={6} placeholder="What would you like your video to explain or tell?" />
+              <textarea id="new-project-description" value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} minLength={1} required rows={6} placeholder="What would you like your video to explain or tell?" aria-describedby="new-project-description-count" />
+              <span className={`dashboard-field-count${codePointCount(createDescription) > 10000 ? ' is-over-limit' : ''}`} id="new-project-description-count">{codePointCount(createDescription)}/10,000 characters</span>
               <label htmlFor="new-project-duration">Video length</label>
               <select id="new-project-duration" value={createDuration} onChange={(event) => setCreateDuration(Number(event.target.value) as ProjectDurationSeconds)}>
                 <option value={30}>30 seconds</option>
@@ -441,7 +448,7 @@ export function DashboardPage() {
               {projectActionError && <p className="dashboard-alert" role="alert">{projectActionError}</p>}
               <div className="dashboard-create-actions">
                 <button className="dashboard-signout" type="button" onClick={() => setIsCreateOpen(false)} disabled={isCreatingProject}>Cancel</button>
-                <button className="dashboard-primary-action" type="submit" disabled={isCreatingProject || !createDescription.trim()}>
+                <button className="dashboard-primary-action" type="submit" disabled={isCreatingProject || !createDescription.trim() || codePointCount(createTitle) > 120 || codePointCount(createDescription) > 10000}>
                   {isCreatingProject ? 'Saving project…' : 'Create project'}
                 </button>
               </div>

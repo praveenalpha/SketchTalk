@@ -100,14 +100,14 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 7.4 (load project): QA passed and accepted by the user; ownership, current brief selection, not-found behavior, and safe resource shape were verified.
 - Steps 7.5 and 7.6 (rename and soft-delete): QA passed November 29, 2026. Typecheck/build and emulator endpoint checks passed for validation, owner scope, unchanged brief history, atomic soft-delete, generic 404 behavior, list/detail/rename exclusion, and child-record retention. Emulator accounts and records were removed. Soft-delete does not purge media or child records.
 - Step 8.2 (dashboard project list): partial QA pass. Typecheck/build and API client checks passed; browser verification of the visible states remains open because local browser control is disabled in Work settings.
-- Step 8.3 (dashboard actions): implemented locally; awaiting review/QA. Dashboard now supports create/open/rename/delete through existing authenticated project APIs, with confirmation and feedback states. Project open displays the saved brief and settings; full brief editing remains a later step. The API also now handles CORS preflight from exact origins in `WEB_ORIGINS`; local origins are in `.env.api.example`, and production must set its web origin explicitly.
+- Step 8.3 (dashboard actions): API/client QA passed; browser QA remains open because local browser use is disabled in Work settings. Dashboard supports create/open/rename/delete through existing authenticated project APIs, with confirmation and feedback states. A follow-up fixed UI limits to count trimmed Unicode code points like the API (title 120, description 10,000), rather than HTML UTF-16 `maxLength`. Project open displays the saved brief and settings; full brief editing remains a later step. The API handles CORS preflight from exact origins in `WEB_ORIGINS`; local origins are in `.env.api.example`, and production must set its web origin explicitly.
 - Project creation, listing, detail retrieval, rename, and soft-delete (Steps 7.2–7.6): accepted by the user. Dashboard project listing and actions are implemented locally; later brief/review/video workflows remain planned.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename, soft-delete, dashboard project-list, and dashboard action commits and is four commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
+The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename, soft-delete, dashboard project-list, dashboard action, and Unicode code-point limit fix commits and is five commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -116,7 +116,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the Step 7.5, 7.6, 8.2, and 8.3 commits after GitHub access is available. Do not reset or force-push.
+Verify the remote branch contains the Step 7.5, 7.6, 8.2, 8.3, and input-limit fix commits after GitHub access is available. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -133,6 +133,6 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 
 1. QA Step 8.3 create/open/rename/delete actions against the local Firebase emulators, including owner scoping and error behavior.
 2. Complete Step 8.2 browser checks for empty, populated, loading, retry, and load-more states when browser control is available.
-3. Push the Step 7.5, 7.6, 8.2, and 8.3 commits after GitHub access is available.
+3. Push the Step 7.5, 7.6, 8.2, 8.3, and input-limit fix commits after GitHub access is available.
 4. Continue to Step 9.1, finalizing brief validation boundaries, after QA sign-off.
 
