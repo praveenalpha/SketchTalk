@@ -1,0 +1,425 @@
+# SketchTalk — Database Design
+
+**Status:** Database review draft  
+**Date:** November 28, 2026  
+**Database:** Cloud Firestore (proposed architecture choice)  
+**Related documents:** [PRD](./PRD.md) · [Architecture Design](./ARCHITECTURE.md) · [Pipeline and Feasibility Spike](./PIPELINE_AND_FEASIBILITY.md) · [API Contracts](./API_CONTRACTS.md)
+
+## 1. Purpose and scope
+
+This document defines how the MVP stores account preferences, projects, brief revisions, AI reviews, editable plans, generation jobs, video artifact metadata, and cost/usage records.
+
+It intentionally does **not** define HTTP request/response shapes. Those will be documented separately in the API contracts document after the database model is reviewed.
+
+## 2. Database choice and design principles
+
+The proposed database is Firestore because the MVP's primary records are user-owned documents and nested project artifacts. It supports owner-scoped project paths and fits the current Firebase Authentication direction.
+
+Design principles:
+
+- Keep project and generation data private to the signed-in owner.
+- Store project metadata and structured content in Firestore; store video/audio binaries in object storage.
+- Preserve meaningful brief and plan revisions so reviews and approvals always refer to the exact content used.
+- Treat generation status in the database as durable state; a browser page is not the source of truth for a running job.
+- Keep user content out of billing, event, and error records unless it is strictly needed for product behavior.
+- Use server timestamps and validated enums for state transitions.
+- Store pointers and small summaries in parent documents; keep versioned or growing data in subcollections.
+
+## 3. Collection layout
+
+```text
+users/{uid}
+  projects/{projectId}
+    briefVersions/{briefVersionId}
+    reviews/{reviewId}
+    plans/{planId}
+    generations/{generationId}
+    idempotencyKeys/{keyHash}
+    usageEvents/{usageEventId}
+  monthlyUsage/{yyyyMM}
+```
+
+Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
+
+```mermaid
+erDiagram
+    USER ||--o{ PROJECT : owns
+    USER ||--o{ MONTHLY_USAGE : has_quota
+    PROJECT ||--o{ BRIEF_VERSION : preserves
+    PROJECT ||--o{ REVIEW : receives
+    BRIEF_VERSION ||--o{ REVIEW : reviewed_as
+    PROJECT ||--o{ PLAN : contains_versions
+    BRIEF_VERSION ||--o{ PLAN : source_for
+    PLAN ||--o{ GENERATION : approved_input_for
+    PROJECT ||--o{ GENERATION : produces
+    GENERATION ||--o{ USAGE_EVENT : incurs
+    PROJECT ||--o{ IDEMPOTENCY_KEY : deduplicates
+```
+
+### Why projects are nested under users
+
+The path itself scopes project reads and writes to one account and naturally supports the dashboard query for a single user's projects. `ownerUid` is also stored on project and generation documents as an immutable ownership check for trusted backend code, logs, and object-key construction. It is never accepted from the client as proof of ownership.
+
+## 4. Document schemas
+
+Types below use Firestore concepts: `Timestamp`, `map`, `array`, and `null`. Required fields should be validated in the API before a write. Examples are illustrative, not API payload contracts.
+
+### 4.1 `users/{uid}`
+
+One small application profile/preferences record. Firebase Authentication remains the source of truth for Google identity and email.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `schemaVersion` | number | Yes | Starts at `1`; used for data migrations. |
+| `createdAt` | Timestamp | Yes | Set by server on first sign-in. |
+| `updatedAt` | Timestamp | Yes | Server timestamp. |
+| `preferredVoiceId` | string | No | Optional UI default; must be from server-side allowlist. |
+| `preferredLanguage` | string | Yes | MVP default `en`. |
+| `accountState` | string enum | Yes | `active`, `deletion_requested`, `deleted`. |
+| `deletionRequestedAt` | Timestamp/null | No | Used only if account deletion is implemented. |
+
+Do not duplicate display name or email unless the UI needs a stable profile snapshot. Avoid storing Google access tokens or OAuth credentials.
+
+### 4.2 `users/{uid}/projects/{projectId}`
+
+Current project summary used by the dashboard and project editor. The current brief text is stored in the current `briefVersions` document, while this record carries pointers and settings.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `schemaVersion` | number | Yes | Starts at `1`. |
+| `ownerUid` | string | Yes | Must equal the `{uid}` path segment; immutable. |
+| `title` | string | Yes | User-entered or model-suggested; bounded length. |
+| `currentBriefVersionId` | string | Yes | Points to the current brief snapshot. |
+| `currentBriefRevision` | number | Yes | Monotonically increases when saved brief/settings change. |
+| `targetDurationSeconds` | number enum | Yes | `30`, `60`, or `90`. |
+| `language` | string | Yes | MVP allowlist: `en`. |
+| `voiceId` | string | Yes | Provider voice ID from server-side allowlist. |
+| `visualStyleId` | string | Yes | MVP default style, e.g. `diagram-v1`. |
+| `workflowStage` | string enum | Yes | Dashboard projection; see state rules below. |
+| `latestReviewId` | string/null | No | Must refer to a review of `currentBriefVersionId`. |
+| `latestPlanId` | string/null | No | Latest plan draft. |
+| `approvedPlanId` | string/null | No | Set only after explicit approval of a plan content hash. |
+| `currentGenerationId` | string/null | No | Most recent generation, if any. |
+| `isDeleted` | boolean | Yes | Soft-delete marker; excluded from dashboard. |
+| `deletedAt` | Timestamp/null | No | Set when user deletes project. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+| `updatedAt` | Timestamp | Yes | Server timestamp; used for dashboard ordering. |
+
+`workflowStage` is a denormalized dashboard field, not the only source of truth. It must be updated in the same transaction as the related brief/review/plan/generation pointer whenever possible. If inconsistent, derive the correct state from child documents and repair the summary.
+
+Suggested values: `draft`, `reviewing`, `needs_review`, `plan_ready`, `approved`, `generating`, `ready`, `failed`, `deleted`.
+
+### 4.3 `projects/{projectId}/briefVersions/{briefVersionId}`
+
+Immutable snapshot of a saved brief and generation settings. A new snapshot is created when the user makes a meaningful saved change. Do not create a new version for every keystroke; the UI can debounce edits and save at stage transitions.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `revision` | number | Yes | Increases for each saved brief version. |
+| `description` | string | Yes | Typed or pasted user description, bounded (proposed max 10,000 characters). |
+| `title` | string | Yes | Title associated with this revision. |
+| `targetDurationSeconds` | number enum | Yes | `30`, `60`, or `90`. |
+| `language` | string | Yes | `en` in MVP. |
+| `voiceId` | string | Yes | Selected English voice. |
+| `visualStyleId` | string | Yes | Default animated-diagram style. |
+| `contentHash` | string | Yes | Hash of normalized content/settings; detects stale reviews/plans. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+| `createdBy` | string | Yes | Firebase UID; must match owner. |
+
+Keep old snapshots at least while their reviews/plans/generations are retained. This provides reproducibility and makes the source for a generated video auditable.
+
+### 4.4 `projects/{projectId}/reviews/{reviewId}`
+
+AI review result tied to one exact brief version. Review content is advisory, not a correctness guarantee.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `briefVersionId` | string | Yes | Exact brief snapshot reviewed. |
+| `briefRevision` | number | Yes | Convenient query/debug field. |
+| `status` | string enum | Yes | `queued`, `running`, `completed`, `failed`. |
+| `findings` | array of maps | Yes | Bounded set of suggestion objects. |
+| `summary` | string | Yes | Short plain-language assessment. |
+| `modelProvider` | string | On completion | e.g. `gemini`. |
+| `modelId` | string | On completion | Exact model identifier. |
+| `promptVersion` | string | On completion | Version of server-side instruction/schema. |
+| `usageEventId` | string/null | No | Links to usage ledger record. |
+| `safeErrorCode` | string/null | On failure | Never store provider secrets or raw prompt in error. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+| `completedAt` | Timestamp/null | No | Set when complete or failed. |
+
+Each finding should have a stable ID, category (`clarity`, `completeness`, `possible_accuracy_issue`), severity, short explanation, optional suggested question/rewrite, and a user disposition (`accepted`, `dismissed`, `pending`) stored separately from the immutable model result if auditability is needed. MVP may store disposition in the review document while preserving original finding fields.
+
+Do not represent a model finding as a verified fact-check. If factual verification is added later, model it as a separate sourced-check resource with source URLs, retrieval timestamp, and evidence status.
+
+### 4.5 `projects/{projectId}/plans/{planId}`
+
+One plan version containing narration and a constrained scene outline. Every meaningful user edit creates a new plan document; approved plan content is never silently overwritten.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `version` | number | Yes | Increases within the project. |
+| `briefVersionId` | string | Yes | Brief snapshot used to draft this plan. |
+| `reviewId` | string/null | No | Review context used by the model. |
+| `status` | string enum | Yes | `draft`, `approved`, `superseded`. |
+| `scriptText` | string | Yes | Full narration. |
+| `estimatedDurationSeconds` | number | Yes | Estimate from script words and target. |
+| `scenes` | array of maps | Yes | Ordered and bounded; proposed max 12 scenes. |
+| `sceneSchemaVersion` | number | Yes | Renderer input schema version. |
+| `contentHash` | string | Yes | Hash of script + scenes + renderer settings. |
+| `modelProvider` | string/null | No | Null for user-created plans. |
+| `modelId` | string/null | No | Model used to draft this version, if any. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+| `createdBy` | string | Yes | Owner UID. |
+| `approvedAt` | Timestamp/null | No | Set only for exact hash approved by user. |
+| `approvedBy` | string/null | No | Must equal project owner. |
+
+Suggested scene map:
+
+```json
+{
+  "sceneId": "scene-02",
+  "order": 2,
+  "durationSeconds": 8,
+  "narrationText": "The pointer moves to the middle of the sorted list.",
+  "captionText": "Check the middle value.",
+  "visual": {
+    "type": "array_search",
+    "title": "Find the target",
+    "items": [4, 9, 13, 21, 28],
+    "highlightIndexes": [2],
+    "labels": ["low", "middle", "high"]
+  }
+}
+```
+
+Only supported primitive values and visual types are stored. Never store or execute model-generated HTML, JavaScript, CSS, raw SVG, or shell strings. Validate scene count, text length, element count, numeric ranges, and total durations before accepting the plan.
+
+### 4.6 `projects/{projectId}/generations/{generationId}`
+
+One requested output artifact and its durable pipeline status. A retry remains on the same generation if the approved plan/settings have not changed; a new user-requested generation gets a new ID.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ownerUid` | string | Yes | Must match parent user path. |
+| `planId` | string | Yes | Approved plan used. |
+| `planHash` | string | Yes | Must still match approved plan. |
+| `status` | string enum | Yes | `queued`, `running`, `ready`, `failed`, `artifact_deleted`. |
+| `stage` | string enum | Yes | `queued`, `generating_audio`, `rendering_scenes`, `assembling`, `uploading`, `verifying`, `complete`. |
+| `progressPercent` | number | Yes | Approximate UI hint from 0–100. |
+| `attemptCount` | number | Yes | Bounded worker attempt count. |
+| `workerStartedAt` | Timestamp/null | No | Last attempt start. |
+| `heartbeatAt` | Timestamp/null | No | Used to detect stuck jobs. |
+| `idempotencyKeyHash` | string | Yes | Hash only; raw key is not stored. |
+| `requestHash` | string | Yes | Conflicting reuse of an idempotency key is rejected. |
+| `artifact` | map/null | No | Object key and media metadata; null until uploaded. |
+| `usageSummary` | map | Yes | Aggregate token, TTS character, render-time and estimated/actual cost values. |
+| `safeErrorCode` | string/null | On failure | Application-controlled error enum. |
+| `failedStage` | string/null | On failure | Stage where job failed. |
+| `retryable` | boolean | Yes | Whether user can retry. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+| `updatedAt` | Timestamp | Yes | Server timestamp. |
+| `completedAt` | Timestamp/null | No | Set when ready or terminally failed. |
+
+Artifact sub-map before deletion:
+
+```json
+{
+  "objectKey": "private/{uid}/{projectId}/{generationId}/video.mp4",
+  "mimeType": "video/mp4",
+  "byteSize": 5529662,
+  "width": 1280,
+  "height": 720,
+  "durationSeconds": 60.0,
+  "videoCodec": "h264",
+  "audioCodec": "aac",
+  "checksumSha256": "...",
+  "expiresAt": "Timestamp"
+}
+```
+
+On separate video deletion, remove the object, set `artifact` to a minimal tombstone `{deletedAt, deletionReason}`, and set `status` to `artifact_deleted`. Keep the plan and generation history unless the user deletes the entire project.
+
+### 4.7 `projects/{projectId}/idempotencyKeys/{keyHash}`
+
+Maps an idempotency key to the first accepted generation. This makes duplicate submit behavior deterministic without querying a growing set of generation documents.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `requestHash` | string | Yes | Hash of plan ID, plan hash, voice, language, and generation settings. |
+| `generationId` | string | Yes | ID of the original generation. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+| `expiresAt` | Timestamp | Yes | Cleanup/TTL candidate after a chosen idempotency window. |
+
+Creating the mapping and generation record must occur in one transaction. Reuse with the same request returns the existing generation; reuse with a different request is a conflict.
+
+### 4.8 `projects/{projectId}/usageEvents/{usageEventId}`
+
+Append-only, content-free usage ledger for billable provider calls and render work.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `generationId` | string/null | No | Null for review/plan calls outside video generation. |
+| `operation` | string enum | Yes | `brief_review`, `plan_generation`, `plan_repair`, `tts`, `render`, `storage`. |
+| `provider` | string | Yes | Provider identifier. |
+| `modelOrVoiceId` | string | No | Model or voice identifier; never a secret. |
+| `inputTokens` | number/null | No | LLM usage if returned by provider. |
+| `outputTokens` | number/null | No | LLM usage if returned. |
+| `characters` | number/null | No | TTS characters processed. |
+| `computeMillis` | number/null | No | Render worker time. |
+| `estimatedCostUsd` | number | Yes | Cost estimate at time of use. |
+| `actualCostUsd` | number/null | No | Populate when provider reports exact cost. |
+| `currency` | string | Yes | `USD` for current estimates. |
+| `status` | string enum | Yes | `succeeded`, `failed`, `unknown`. |
+| `createdAt` | Timestamp | Yes | Server timestamp. |
+
+Never store raw prompts, user text, audio, provider response bodies, credentials, or signed URLs in usage events. Retention can be longer than video artifact retention if needed for product accounting, but should have a defined policy.
+
+### 4.9 `users/{uid}/monthlyUsage/{yyyyMM}`
+
+Small counter/reservation record used for fast user quota enforcement. The ledger remains the audit source; this document is an atomic operational projection.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `month` | string | Yes | UTC calendar month, e.g. `202611`. |
+| `generationsReserved` | number | Yes | Incremented transactionally before enqueue. |
+| `generationsCompleted` | number | Yes | Settled on success. |
+| `generationsFailed` | number | Yes | Settled on terminal failure. |
+| `estimatedCostReservedUsd` | number | Yes | Reserved envelope for active jobs. |
+| `actualCostUsd` | number | Yes | Sum of settled usage events. |
+| `updatedAt` | Timestamp | Yes | Server timestamp. |
+
+Update quota reservation and generation creation atomically. Release or settle the reservation on terminal state. Do not rely on client-side counters.
+
+## 5. State and consistency rules
+
+### Brief and review
+
+- A saved brief/settings change creates a new immutable `briefVersions` document and increments the project revision.
+- A review always references the exact brief version ID. A review of an old version cannot satisfy the current project's review step.
+- Any brief change clears the project's `latestReviewId`, `approvedPlanId`, and `currentGenerationId` pointer as applicable.
+
+### Plan and approval
+
+- Model-generated plans and user-edited plans are separate immutable plan documents.
+- Approval is bound to a plan ID and `contentHash`.
+- Editing a plan creates a new plan and requires a new explicit approval.
+- A generation can only refer to a plan whose status is approved and whose content hash still matches.
+
+### Generation and artifact
+
+- Parent project `workflowStage` is a dashboard projection; generation document is the source of truth for progress and errors.
+- Each transition updates generation state and project summary consistently, preferably in one Firestore transaction.
+- Mark `ready` only after an uploaded artifact passes file checks and metadata is saved.
+- A separate artifact deletion removes media while preserving project, briefs, reviews, plans, and generation history.
+
+## 6. Access control and security rules
+
+### Client access pattern
+
+Proposed MVP pattern: the browser reads/writes application data only through the backend API. The API verifies Firebase ID tokens, derives the UID from the verified token, and performs owner checks before Firestore Admin SDK operations. This makes quota/cost enforcement and state transitions consistent.
+
+If this pattern is used, Firestore client rules should deny all direct document reads/writes. The Admin SDK bypasses Firestore Security Rules, so server-side ownership checks are mandatory for every operation. Do not rely on a hidden project ID as authorization.
+
+If direct browser reads (for example, live generation updates) are later added, add strict rules scoped to `users/{uid}` and make writable fields narrowly allowlisted. Do not allow the client to modify `workflowStage`, `ownerUid`, approval metadata, generation status, usage, costs, or artifact keys.
+
+### Storage
+
+- Keep video and temporary audio objects private.
+- Generate short-lived signed URLs only after verifying that the authenticated user owns the generation.
+- Use object keys with UID/project/generation IDs, but do not treat an unguessable key as access control.
+- Temporary render assets should expire quickly; final videos should follow the retention policy.
+
+## 7. Indexes and query patterns
+
+Expected MVP queries:
+
+| Query | Expected index |
+| --- | --- |
+| List a user's non-deleted projects ordered by `updatedAt` descending | Composite: `isDeleted ASC`, `updatedAt DESC` under that user's `projects` subcollection |
+| Load a project's latest review | Direct document via `latestReviewId`; no collection scan |
+| List plan versions by `version` descending | `plans` subcollection, `version DESC` |
+| List generation history by `createdAt` descending | `generations` subcollection, `createdAt DESC` |
+| List usage events for a project/month | `usageEvents`, `createdAt DESC` plus optional `operation` filter; add composite only when the product needs that query |
+| Read quota | Direct document `monthlyUsage/{yyyyMM}` |
+
+Use cursor pagination for project/history lists; avoid unbounded reads and offsets. Do not add speculative indexes until queries are implemented. Keep the generated Firestore index manifest in source control.
+
+## 8. Limits and validation
+
+Initial configurable limits for implementation planning (not final product policy):
+
+- Brief description: maximum 10,000 characters.
+- Target duration: exactly 30, 60, or 90 seconds.
+- Plan: maximum 12 scenes; maximum per-scene narration/caption lengths enforced.
+- Audio/video: store object references only; no base64 media in Firestore.
+- Document size: keep each plan/review/generation document well below Firestore's 1 MiB document limit.
+- Arrays: cap findings, scenes, nodes, edges, and labels to avoid large/expensive writes.
+- Enums: validate `workflowStage`, `status`, `language`, `voiceId`, `visualStyleId`, scene types, and renderer schema version against server allowlists.
+- Timestamps and owner IDs: set on the server; ignore or reject client-supplied ownership/timestamps.
+
+These values should be configured centrally so changing a limit does not require a schema migration.
+
+## 9. Deletion, retention, and migrations
+
+### Delete video only
+
+- Delete the storage object immediately after owner authorization.
+- Retain project, brief, review, plan, usage, and generation metadata; remove the live object key and retain a deletion tombstone.
+
+### Delete project
+
+- Mark project `isDeleted = true` and exclude it from the dashboard immediately.
+- Enqueue cleanup for all final and temporary media objects and cascade deletion of subcollection documents; Firestore does not automatically delete nested subcollections when a parent is deleted.
+- Define whether project deletion has a 30-day recovery window or is permanently purged after a short operational grace period. This remains an open product/privacy decision.
+
+### Delete account
+
+- Account deletion needs an explicit workflow: mark `accountState`, block new work, remove media, cascade-delete project data, then delete the Firebase Auth account after cleanup. Exact order and recovery/retention period remain open.
+
+### Retention proposal
+
+- Proposed initial final-video retention: 30 days, with user-initiated earlier deletion.
+- Temporary files: delete after successful upload or terminal failure; lifecycle cleanup as a backstop.
+- Usage records: retain only as long as necessary for cost reporting and abuse controls; set a separate period from media retention.
+- Apply storage lifecycle policies and a scheduled orphan cleanup process; do not depend solely on application code executing perfectly.
+
+### Schema evolution
+
+- Include `schemaVersion` on root user/project documents and `sceneSchemaVersion` on each plan.
+- Add optional fields with defaults first; avoid renaming/removing fields in-place while old app versions or queued jobs may still read them.
+- Use background migration scripts for large changes and make them resumable/idempotent.
+- Keep renderer support for prior scene schema versions until all queued generations using them finish or expire.
+- Treat Firestore location as an initial infrastructure decision; select it before creating production data.
+
+## 10. Open database decisions
+
+1. Approve Firestore and the `users/{uid}/projects/{projectId}` hierarchy.
+2. Confirm whether brief revisions should be retained indefinitely, or only while referenced by plans/generations.
+3. Confirm the 30-day video retention proposal and project/account deletion grace behavior.
+4. Set input/scene limits and beta monthly generation/cost quotas.
+5. Confirm whether all data reads/writes go through the API, or whether the browser may subscribe directly to generation documents for progress.
+6. Confirm video object storage (R2 versus Google Cloud Storage) before writing storage-specific implementation details.
+
+## 11. Implementation notes for the next API design phase
+
+The API contract should map cleanly onto this model:
+
+- Project creation/update writes a brief version and updates the current pointer transactionally.
+- Review and plan creation return resource IDs and statuses tied to explicit version IDs.
+- Plan editing creates a version; approval binds to the exact hash.
+- Generation creation reserves quota, creates an idempotency mapping and generation record, then enqueues a task.
+- Progress reads expose a safe projection of generation state without exposing object keys or provider diagnostics.
+- Download URL creation performs an ownership check and returns a short-lived signed URL.
+- Video deletion changes artifact state without deleting the project plan.
+
+Request and response schemas, HTTP status codes, and examples are intentionally deferred to the separate API contracts document.
+
+## 12. References
+
+- [Firestore data model](https://firebase.google.com/docs/firestore/data-model)
+- [Firestore Security Rules](https://firebase.google.com/docs/firestore/security/get-started)
+- [Firebase Admin ID-token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+- [Firestore quotas and limits](https://firebase.google.com/docs/firestore/quotas)
+- [Firestore pricing and free quota](https://firebase.google.com/docs/firestore/pricing)
+- [Cloud Tasks retry configuration](https://docs.cloud.google.com/tasks/docs/configure-retry-task)
+- [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/)

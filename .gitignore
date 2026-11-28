@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.firebase/
+.cache/
+*.log
+*.mp4
+*.wav
+*.mp3
+*.tmp
+.DS_Store

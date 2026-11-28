@@ -1,0 +1,652 @@
+# SketchTalk — API Contracts
+
+**Status:** API design draft  
+**Date:** November 28, 2026  
+**Version prefix:** `/v1`  
+**Related documents:** [PRD](./PRD.md) · [Database Design](./DATABASE_DESIGN.md) · [Architecture Design](./ARCHITECTURE.md)
+
+## 1. Purpose and scope
+
+This document defines the MVP HTTP API used by the web client. It covers authentication, endpoint behavior, JSON request/response shapes, validation, errors, idempotency, and asynchronous generation status.
+
+The API does not expose provider API keys, direct database access, raw storage object keys, or internal worker endpoints to the browser. Google sign-in is handled by Firebase Authentication's client SDK; this API accepts the resulting Firebase ID token.
+
+## 2. Contract conventions
+
+- Base path: `/v1`.
+- Request and response body: JSON, UTF-8.
+- Timestamp format: RFC 3339 UTC, for example `2026-11-28T10:30:00Z`.
+- Resource IDs are opaque strings created by the server. Clients must not construct Firestore paths from them.
+- The API derives user identity from the verified Firebase token. Request bodies must not supply `ownerUid` as authorization.
+- Error responses use `application/problem+json` with a stable application `code`.
+- No endpoint accepts user-supplied provider credentials or executable scene markup.
+
+### Common headers
+
+```http
+Authorization: Bearer <firebase-id-token>
+Content-Type: application/json
+Accept: application/json
+```
+
+For generation creation:
+
+```http
+Idempotency-Key: <client-generated-opaque-key>
+```
+
+The key should be random, unique per deliberate generation action, and reused only when retrying that same HTTP request after a network failure. The server stores only a hash. Reusing a key with different generation settings returns `409 idempotency_key_conflict`.
+
+## 3. Authentication and authorization
+
+- All `/v1` endpoints require a valid Firebase ID token except `GET /v1/healthz`.
+- API verifies token signature, issuer, audience, and expiry before reading request resources.
+- Every project, plan, review, generation, and artifact access performs an owner check against the authenticated UID.
+- A request for an ID belonging to another account returns `404 not_found` to avoid confirming that the resource exists.
+- CORS is restricted to the configured local, staging, and production web origins.
+- API keys for Gemini, TTS, and storage are only used by backend services.
+
+## 4. Resource shapes
+
+These are public API views, not direct Firestore document dumps. Internal fields such as owner UID, provider error bodies, object keys, idempotency hashes, and worker diagnostics are excluded.
+
+### 4.1 Project
+
+```json
+{
+  "id": "prj_7gQ2...",
+  "title": "Binary search explained",
+  "brief": {
+    "versionId": "brf_01J...",
+    "revision": 2,
+    "description": "Explain binary search with a small sorted array example.",
+    "targetDurationSeconds": 60,
+    "language": "en",
+    "voiceId": "en-IN-Neural2-A",
+    "visualStyleId": "diagram-v1"
+  },
+  "workflowStage": "plan_ready",
+  "latestReviewId": "rev_A3...",
+  "latestPlanId": "pln_P9...",
+  "approvedPlanId": null,
+  "currentGenerationId": null,
+  "createdAt": "2026-11-28T10:30:00Z",
+  "updatedAt": "2026-11-28T10:35:00Z"
+}
+```
+
+### 4.2 Review
+
+```json
+{
+  "id": "rev_A3...",
+  "briefVersionId": "brf_01J...",
+  "status": "completed",
+  "summary": "The explanation is understandable; consider adding a stopping condition.",
+  "findings": [
+    {
+      "id": "finding_01",
+      "category": "completeness",
+      "severity": "suggestion",
+      "message": "Explain what happens when the target is not in the array.",
+      "suggestedQuestion": "Should the video show the not-found case?",
+      "disposition": "pending"
+    }
+  ],
+  "createdAt": "2026-11-28T10:35:00Z",
+  "completedAt": "2026-11-28T10:35:08Z"
+}
+```
+
+Allowed review finding categories: `clarity`, `completeness`, `possible_accuracy_issue`. Allowed severity: `note`, `suggestion`, `concern`. Disposition: `pending`, `accepted`, `dismissed`. Review findings are advisory; the API must not claim that a concern is a verified fact-check.
+
+### 4.3 Plan
+
+```json
+{
+  "id": "pln_P9...",
+  "version": 1,
+  "briefVersionId": "brf_01J...",
+  "reviewId": "rev_A3...",
+  "status": "draft",
+  "scriptText": "Binary search finds a value by repeatedly checking the middle of a sorted list...",
+  "estimatedDurationSeconds": 58,
+  "sceneSchemaVersion": 1,
+  "contentHash": "sha256:...",
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "order": 1,
+      "durationSeconds": 7,
+      "narrationText": "Start with a sorted list and the value you want to find.",
+      "captionText": "Find a value in a sorted list",
+      "visual": {
+        "type": "array_search",
+        "title": "Find the target",
+        "items": [4, 9, 13, 21, 28],
+        "highlightIndexes": [],
+        "labels": []
+      }
+    }
+  ],
+  "createdAt": "2026-11-28T10:38:00Z",
+  "approvedAt": null
+}
+```
+
+Scene `visual` is a discriminated union from an allowlist agreed with the renderer. The example is illustrative; implementation must publish the exact supported types and constraints in the versioned scene schema. Never accept raw HTML, JavaScript, CSS, SVG strings, shell commands, or arbitrary URLs as visuals.
+
+### 4.4 Generation
+
+```json
+{
+  "id": "gen_V2...",
+  "planId": "pln_P9...",
+  "status": "running",
+  "stage": "rendering_scenes",
+  "progressPercent": 42,
+  "attemptCount": 1,
+  "retryable": false,
+  "costEstimateUsd": 0.15,
+  "artifact": null,
+  "error": null,
+  "createdAt": "2026-11-28T10:42:00Z",
+  "updatedAt": "2026-11-28T10:42:20Z",
+  "completedAt": null
+}
+```
+
+Allowed status: `queued`, `running`, `ready`, `failed`, `artifact_deleted`. Allowed stage: `queued`, `generating_audio`, `rendering_scenes`, `assembling`, `uploading`, `verifying`, `complete`. Progress is an estimate, not a time guarantee.
+
+When ready, `artifact` contains user-safe metadata (filename, MIME type, byte size, dimensions, duration, expiration time), but not the object key or a permanent public URL.
+
+## 5. Endpoints
+
+### 5.1 Health
+
+#### `GET /v1/healthz`
+
+Public liveness/readiness endpoint. It must not disclose provider configuration, environment variables, or user data.
+
+**Response — `200 OK`**
+
+```json
+{ "status": "ok", "version": "1.0.0" }
+```
+
+### 5.2 List projects
+
+#### `GET /v1/projects?limit=20&cursor=<opaque>`
+
+Returns only the authenticated user's non-deleted projects, ordered by `updatedAt` descending.
+
+| Parameter | Rules |
+| --- | --- |
+| `limit` | Optional integer, default 20, maximum 50. |
+| `cursor` | Optional opaque cursor from the previous response. |
+
+**Response — `200 OK`**
+
+```json
+{
+  "items": [
+    {
+      "id": "prj_7gQ2...",
+      "title": "Binary search explained",
+      "workflowStage": "plan_ready",
+      "targetDurationSeconds": 60,
+      "updatedAt": "2026-11-28T10:35:00Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+### 5.3 Create project
+
+#### `POST /v1/projects`
+
+Creates a project and its first immutable brief version in one database transaction.
+
+**Request**
+
+```json
+{
+  "title": "Binary search explained",
+  "description": "Explain binary search with a small sorted array example.",
+  "targetDurationSeconds": 60,
+  "language": "en",
+  "voiceId": "en-IN-Neural2-A",
+  "visualStyleId": "diagram-v1"
+}
+```
+
+`title` may be omitted; the server creates a short suggested title. `language`, `voiceId`, and `visualStyleId` may use server defaults if omitted. `description` is required. Duration must be `30`, `60`, or `90`.
+
+**Response — `201 Created`**
+
+Returns a Project resource with `brief.versionId` and `brief.revision` set to `1`.
+
+### 5.4 Get project
+
+#### `GET /v1/projects/{projectId}`
+
+Returns the project summary and current brief, plus IDs and summaries for the latest review, plan, and generation where available.
+
+**Response — `200 OK`**
+
+```json
+{
+  "id": "prj_7gQ2...",
+  "title": "Binary search explained",
+  "brief": {
+    "versionId": "brf_01J...",
+    "revision": 1,
+    "description": "Explain binary search with a small sorted array example.",
+    "targetDurationSeconds": 60,
+    "language": "en",
+    "voiceId": "en-IN-Neural2-A",
+    "visualStyleId": "diagram-v1"
+  },
+  "workflowStage": "draft",
+  "latestReviewId": null,
+  "latestPlanId": null,
+  "approvedPlanId": null,
+  "currentGeneration": null,
+  "createdAt": "2026-11-28T10:30:00Z",
+  "updatedAt": "2026-11-28T10:30:00Z"
+}
+```
+
+### 5.5 Update brief/settings
+
+#### `PUT /v1/projects/{projectId}/brief`
+
+Creates a new immutable brief version and moves the project pointers to it. This endpoint replaces all brief/settings fields, avoiding ambiguous partial updates. The project title may also be changed here.
+
+**Request**
+
+```json
+{
+  "title": "Binary search explained",
+  "description": "Explain binary search and show what happens when the target is absent.",
+  "targetDurationSeconds": 60,
+  "language": "en",
+  "voiceId": "en-US-Neural2-A",
+  "visualStyleId": "diagram-v1"
+}
+```
+
+**Response — `200 OK`**
+
+Returns the updated Project resource with a new `brief.versionId` and incremented `brief.revision`. The prior review and approval no longer apply to the current brief.
+
+### 5.6 Delete project
+
+#### `DELETE /v1/projects/{projectId}`
+
+Marks the project deleted immediately and starts asynchronous cleanup of final/temporary media and child records. Exact recovery/purge timing follows the approved retention policy.
+
+**Response — `202 Accepted`**
+
+```json
+{
+  "id": "prj_7gQ2...",
+  "workflowStage": "deleted",
+  "deletionStatus": "cleanup_pending",
+  "deletedAt": "2026-11-28T11:00:00Z"
+}
+```
+
+### 5.7 Review brief
+
+#### `POST /v1/projects/{projectId}/reviews`
+
+Runs an advisory review against a specific brief version. If `briefVersionId` is omitted, the current version is used. By default, the API may return the latest completed review for that version; set `force: true` to request a fresh paid model call.
+
+**Request**
+
+```json
+{
+  "briefVersionId": "brf_01J...",
+  "force": false
+}
+```
+
+**Response — `201 Created`** for a new review; `200 OK` if returning a cached review.
+
+```json
+{
+  "review": {
+    "id": "rev_A3...",
+    "briefVersionId": "brf_01J...",
+    "status": "completed",
+    "summary": "The explanation is understandable; consider adding a stopping condition.",
+    "findings": [
+      {
+        "id": "finding_01",
+        "category": "completeness",
+        "severity": "suggestion",
+        "message": "Explain what happens when the target is not in the array.",
+        "suggestedQuestion": "Should the video show the not-found case?",
+        "disposition": "pending"
+      }
+    ],
+    "createdAt": "2026-11-28T10:35:00Z",
+    "completedAt": "2026-11-28T10:35:08Z"
+  },
+  "cached": false
+}
+```
+
+If the selected version is no longer current, the review may still be saved for history, but the project must not move to a reviewed state for the new brief.
+
+### 5.8 Update suggestion disposition
+
+#### `PATCH /v1/projects/{projectId}/reviews/{reviewId}/findings/{findingId}`
+
+Stores the user's response to one suggestion; it does not alter the original finding text.
+
+**Request**
+
+```json
+{ "disposition": "accepted" }
+```
+
+Allowed values: `accepted`, `dismissed`, `pending`.
+
+**Response — `200 OK`**
+
+```json
+{
+  "reviewId": "rev_A3...",
+  "findingId": "finding_01",
+  "disposition": "accepted",
+  "updatedAt": "2026-11-28T10:36:00Z"
+}
+```
+
+Accepting a suggestion does not silently edit the brief. The user edits the text explicitly, creating a new brief version.
+
+### 5.9 Get review
+
+#### `GET /v1/projects/{projectId}/reviews/{reviewId}`
+
+Loads a previously completed review and its current user dispositions so a reopened project can show the review state.
+
+**Response — `200 OK`**
+
+Returns the Review resource shape from section 4.2. The API returns `404 not_found` for an unknown review or one outside the authenticated user's project.
+
+### 5.10 Generate plan
+
+#### `POST /v1/projects/{projectId}/plans`
+
+Creates a narration script and ordered scene-outline draft from the specified current brief version. A review ID may be included as model context. This call is synchronous in v1; the API creates a plan record and returns it when generation completes.
+
+**Request**
+
+```json
+{
+  "briefVersionId": "brf_01J...",
+  "reviewId": "rev_A3...",
+  "force": false
+}
+```
+
+**Response — `201 Created`**
+
+Returns a Plan resource with `status: "draft"`, `contentHash`, duration estimate, and scenes. `force: true` requests a new AI draft instead of returning a reusable draft for the same brief/review/schema.
+
+### 5.11 Get plan
+
+#### `GET /v1/projects/{projectId}/plans/{planId}`
+
+**Response — `200 OK`**
+
+Returns the Plan resource. Returns `404` if it does not belong to the authenticated user/project.
+
+### 5.12 Save plan edits as a new version
+
+#### `POST /v1/projects/{projectId}/plans/{planId}/revisions`
+
+Creates a new plan version from user edits. The original remains available in history and is marked `superseded` when appropriate. Full editable content is sent so the server can validate it as one coherent plan.
+
+**Request**
+
+```json
+{
+  "scriptText": "Binary search checks the middle item, then keeps only the half that could contain the target.",
+  "estimatedDurationSeconds": 56,
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "order": 1,
+      "durationSeconds": 8,
+      "narrationText": "Start with a sorted list and the target value.",
+      "captionText": "A sorted list and a target",
+      "visual": {
+        "type": "array_search",
+        "title": "Find the target",
+        "items": [4, 9, 13, 21, 28],
+        "highlightIndexes": [],
+        "labels": []
+      }
+    }
+  ]
+}
+```
+
+**Response — `201 Created`**
+
+Returns the new Plan resource with incremented `version`, a new `id` and `contentHash`, and `status: "draft"`. Approval does not carry over.
+
+### 5.13 Approve plan
+
+#### `POST /v1/projects/{projectId}/plans/{planId}/approve`
+
+Approves the exact current plan content hash. The request includes the hash shown to the user so concurrent edits cannot be approved accidentally.
+
+**Request**
+
+```json
+{ "contentHash": "sha256:..." }
+```
+
+**Response — `200 OK`**
+
+```json
+{
+  "projectId": "prj_7gQ2...",
+  "planId": "pln_P9...",
+  "contentHash": "sha256:...",
+  "status": "approved",
+  "approvedAt": "2026-11-28T10:40:00Z"
+}
+```
+
+Return `409 plan_hash_mismatch` if the plan changed since the review page was loaded. The server must reject approval if the plan references a stale brief version or fails scene validation.
+
+### 5.14 Create generation
+
+#### `POST /v1/projects/{projectId}/generations`
+
+Creates one asynchronous video-generation job. Requires an approved plan and an `Idempotency-Key` header.
+
+**Request**
+
+```json
+{
+  "planId": "pln_P9...",
+  "planHash": "sha256:...",
+  "output": {
+    "format": "mp4",
+    "width": 1280,
+    "height": 720,
+    "frameRate": 24
+  }
+}
+```
+
+For the MVP, output settings must match the supported profile. Clients cannot request arbitrary dimensions, codecs, or frame rates.
+
+**Response — `202 Accepted`**
+
+```json
+{
+  "generation": {
+    "id": "gen_V2...",
+    "planId": "pln_P9...",
+    "status": "queued",
+    "stage": "queued",
+    "progressPercent": 0,
+    "attemptCount": 0,
+    "retryable": false,
+    "costEstimateUsd": 0.15,
+    "artifact": null,
+    "error": null,
+    "createdAt": "2026-11-28T10:42:00Z",
+    "updatedAt": "2026-11-28T10:42:00Z",
+    "completedAt": null
+  },
+  "statusUrl": "/v1/projects/prj_7gQ2.../generations/gen_V2..."
+}
+```
+
+Repeat with the same idempotency key and same request returns the original generation (normally `200 OK`); same key with a different request returns `409 idempotency_key_conflict`. Quota rejection happens before a paid provider call.
+
+### 5.15 Get generation status
+
+#### `GET /v1/projects/{projectId}/generations/{generationId}`
+
+**Response — `200 OK`**
+
+Returns the Generation resource. Polling guidance: start at 2 seconds and back off to a maximum of 10 seconds while status is `queued` or `running`; stop when terminal (`ready`, `failed`, `artifact_deleted`). A future version may use server-sent events, but polling is sufficient for MVP.
+
+### 5.16 Get preview/download URL
+
+#### `POST /v1/projects/{projectId}/generations/{generationId}/download-url`
+
+Requires owner access and generation status `ready`.
+
+**Request**
+
+```json
+{ "purpose": "preview" }
+```
+
+Allowed purpose: `preview` or `download`.
+
+**Response — `200 OK`**
+
+```json
+{
+  "url": "https://short-lived-signed-url.example/...",
+  "expiresAt": "2026-11-28T11:05:00Z",
+  "filename": "binary-search-explained.mp4",
+  "mimeType": "video/mp4",
+  "byteSize": 5529662
+}
+```
+
+The URL is short-lived (proposed five minutes), bearer-like, and must not be logged or stored in Firestore. The client can request a new URL when it expires.
+
+### 5.17 Delete generated video only
+
+#### `DELETE /v1/projects/{projectId}/generations/{generationId}/artifact`
+
+Deletes the video object and clears its live object key; retains the project, brief/review/plan, and generation history.
+
+**Response — `204 No Content`**
+
+Returns `404` if the resource is not owned by the caller; `409 artifact_not_ready` if generation has no completed artifact.
+
+## 6. Common validation rules
+
+- `description`: required on project create and brief replacement; proposed maximum 10,000 Unicode characters; trim surrounding whitespace and reject empty text.
+- `targetDurationSeconds`: integer enum `30`, `60`, `90` only.
+- `language`: `en` only for MVP.
+- `voiceId` and `visualStyleId`: must match server-side allowlists; unknown values return `422 unsupported_option`.
+- `title`: maximum 120 characters after trimming; no control characters.
+- Scene count: proposed maximum 12. Scene IDs unique within plan; order contiguous; duration positive and bounded; sum must be close to target duration.
+- Visual payload: schema version and discriminated `type` must be allowlisted. Enforce payload size, node/item count, string length, and safe numeric ranges.
+- `contentHash`: computed by server from canonicalized plan content/settings; server ignores a client-computed hash except when checking approval/version staleness.
+- Do not silently truncate user text, narration, scenes, or captions.
+
+Limits are configurable and should be tuned after the renderer and voice provider are selected.
+
+## 7. Errors
+
+Error envelope:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Validation failed",
+  "status": 422,
+  "code": "invalid_scene_schema",
+  "detail": "Scene 3 uses an unsupported visual type.",
+  "requestId": "req_01J...",
+  "fieldErrors": [
+    { "field": "scenes[2].visual.type", "code": "unsupported_value" }
+  ],
+  "retryAfterSeconds": null
+}
+```
+
+| HTTP status | Code | When to use |
+| --- | --- | --- |
+| `400` | `malformed_request` | Invalid JSON or malformed path/query values. |
+| `401` | `unauthenticated` | Missing, expired, invalid, or wrong-audience Firebase token. |
+| `404` | `not_found` | Missing resource or resource not owned by caller. |
+| `409` | `plan_not_approved` | Generation requested before approval. |
+| `409` | `plan_hash_mismatch` | Approval/generation uses stale plan content. |
+| `409` | `generation_in_progress` | A conflicting generation is already active. |
+| `409` | `idempotency_key_conflict` | Same key used with a different request body. |
+| `409` | `artifact_not_ready` | Delete or download requested before artifact is ready. |
+| `413` | `request_too_large` | Brief or plan exceeds configured size. |
+| `422` | `validation_failed` | Field or cross-resource validation failed. |
+| `422` | `unsupported_option` | Voice, language, output profile, or scene type not supported. |
+| `429` | `quota_exceeded` | Per-user generation or provider budget limit reached. |
+| `429` | `rate_limited` | Request rate exceeded; include `Retry-After`. |
+| `502` | `provider_failed` | AI/TTS provider returned a non-retryable failure. |
+| `503` | `provider_unavailable` | Provider temporarily unavailable; retry may be allowed. |
+| `504` | `provider_timeout` | Synchronous review/plan call exceeded deadline. |
+| `500` | `internal_error` | Unexpected error; expose only a safe message and request ID. |
+
+Do not return provider raw response bodies, stack traces, database paths, object keys, secrets, or user content in error messages.
+
+## 8. Retry, idempotency, and concurrency
+
+- Generation creation requires a client idempotency key. The database stores the key hash, request hash, and original generation ID.
+- A generation retry endpoint is intentionally not separate in v1; retry uses `POST /generations` with a new idempotency key only after the existing job is terminal and the plan is unchanged.
+- The worker internally retries transient failures within a bounded policy. The user sees a failed terminal generation plus a retryable flag if automatic attempts are exhausted.
+- Review/plan requests may reuse a completed result for the same brief/review/schema by default; `force: true` means a new model call and possible additional cost.
+- Only one active generation per project is allowed in the MVP.
+- API returns `429` with `Retry-After` for rate/quota limitations and does not start billable provider work before quota reservation succeeds.
+
+## 9. Data exposure and privacy
+
+- API project/plan responses omit owner UID, internal usage event IDs, bucket names, object keys, and provider diagnostics.
+- Download URLs are issued only after ownership checks and expire quickly.
+- Logs contain request ID, resource IDs, operation, status, usage counts, latency, and safe error code; never log raw brief text, narration, tokens, signed URLs, or provider payloads.
+- AI/TTS providers receive only the text required for their operation; user identity and email are not sent.
+- CORS is allowlisted; all app traffic uses HTTPS.
+
+## 10. Open contract decisions
+
+1. Confirm whether AI review and plan generation remain synchronous in API v1 or move to `202 Accepted` operation resources if latency is poor.
+2. Finalize exact scene visual union and limits after renderer selection.
+3. Confirm voice IDs and default output profile after TTS comparison.
+4. Confirm quota response behavior and user-facing monthly cap after the initial cost budget is set.
+5. Decide whether project deletion is immediately permanent or has a recovery window.
+6. Generate a machine-readable OpenAPI 3.1 spec after this human-readable contract is reviewed.
+
+## 11. References
+
+- [Database Design](./DATABASE_DESIGN.md)
+- [Architecture Design](./ARCHITECTURE.md)
+- [Firebase Admin ID-token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+- [Firebase Google sign-in for web](https://firebase.google.com/docs/auth/web/google-signin)
+- [Cloud Tasks retry configuration](https://docs.cloud.google.com/tasks/docs/configure-retry-task)
+- [Firebase Security Rules](https://firebase.google.com/docs/firestore/security/get-started)

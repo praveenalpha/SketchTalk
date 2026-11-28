@@ -1,0 +1,331 @@
+# SketchTalk — Architecture Design
+
+**Status:** Architecture review draft  
+**Date:** November 28, 2026  
+**Scope:** Public web MVP  
+**Related documents:** [PRD](./PRD.md) · [Database Design](./DATABASE_DESIGN.md) · [API Contracts](./API_CONTRACTS.md) · [Architecture Options](./ARCHITECTURE_OPTIONS.md) · [Pipeline and Feasibility Spike](./PIPELINE_AND_FEASIBILITY.md) · [Love-story sample and storyboard](./samples/love-story/storyboard.md)
+
+## 1. Architecture summary
+
+Build a web application that saves each user's written brief and editable video plan, uses hosted AI for advisory review and plan drafting, and generates the approved plan in an asynchronous backend job. Store project data separately from video files. Keep the rendering input declarative and constrained so the model cannot submit executable code to the renderer.
+
+### Proposed MVP stack
+
+| Concern | Proposed choice | Decision status |
+| --- | --- | --- |
+| Web client | React + TypeScript + Vite | Proposed; good fit for the signed-in dashboard and staged editor |
+| Static web hosting | Cloudflare Pages | Proposed; compare with Firebase Hosting during setup |
+| Authentication | Firebase Authentication with Google sign-in | Selected for MVP |
+| Project and job records | Cloud Firestore | Selected for MVP; one owner-scoped document model |
+| Backend API | Node.js + TypeScript on Google Cloud Run | Proposed; verify provider SDK support and deployment workflow |
+| AI review and plan generation | Gemini Flash API, paid tier, called only by backend | Candidate; benchmark structured-output quality and confirm data terms |
+| Narration | Google Cloud Text-to-Speech Neural2, English India and US voices | Candidate; select after listening to generated audio and confirming terms |
+| Async work dispatch | Cloud Tasks calling a private Cloud Run generation worker | Proposed; use bounded retries and idempotency |
+| Scene animation and MP4 render | Versioned scene JSON → Motion Canvas or SVG/Canvas renderer → FFmpeg | Renderer remains a spike decision |
+| Video storage | Private Cloudflare R2 bucket with short-lived signed URLs | Proposed for egress economics; Google Cloud Storage is the simpler same-cloud alternative |
+| Monitoring | Cloud Logging/Error Reporting and per-provider cost metrics | Proposed; add product analytics after core flow stabilizes |
+
+This is a modular monolith for product behavior plus one isolated background worker. It avoids separate microservices for accounts, scripts, and projects while keeping the expensive and long-running video process out of web requests.
+
+## 2. Design goals and constraints
+
+- Preserve the PRD's user-approved script and scene outline gate before video generation.
+- Support 30, 60, and 90-second outputs in one default 16:9 animated-diagram style.
+- Produce an MP4 at 1280 × 720 and 24 fps for the initial implementation.
+- Provide English narration, initially with an Indian-English and American-English voice choice if the selected provider supports both.
+- Keep saved projects recoverable and private; let the user delete the video artifact without deleting the project or plan.
+- Track AI, TTS, render, storage, and delivery costs; enforce configurable account limits.
+- Treat model review as advisory, not verified fact-checking.
+- Use browser recording only as a visual prototype. The public product uses server-side generation for consistent MP4 output and dependable audio/captions.
+
+## 3. High-level component diagram
+
+```mermaid
+flowchart LR
+    U[User browser] --> WEB[React + TypeScript web app]
+    WEB -->|Firebase ID token| API[Node API on Cloud Run]
+    WEB -->|Google sign-in| AUTH[Firebase Authentication]
+    API --> DB[(Firestore)]
+    API --> LLM[Gemini API]
+    API --> TASKS[Cloud Tasks]
+    TASKS -->|OIDC-authenticated task| WORKER[Private generation worker on Cloud Run]
+    WORKER --> DB
+    WORKER --> TTS[Cloud Text-to-Speech]
+    WORKER --> RENDER[Scene renderer + FFmpeg]
+    WORKER --> STORE[(Private object storage)]
+    API --> STORE
+    WEB -->|short-lived signed preview/download URL| STORE
+```
+
+### Trust boundaries
+
+- The browser is untrusted. Validate all submitted text, identifiers, duration values, scene edits, and requested operations on the server.
+- Firebase Authentication proves the caller's identity. The API verifies the Firebase ID token and applies project-owner checks to every request.
+- AI output is untrusted data. Parse it against strict schemas, validate limits, and reject unsupported scene types or values before saving/rendering.
+- The queue and worker are internal services. Cloud Tasks should call the worker with service identity/OIDC authentication; the worker should not be public.
+- Provider API keys and storage credentials stay in server-side secret configuration and never enter browser bundles, Firestore documents, or logs.
+- Video object storage is private. Downloads use short-lived signed URLs after owner authorization.
+
+## 4. Component responsibilities
+
+### 4.1 Web client
+
+Responsibilities:
+
+- Google sign-in and sign-out.
+- Project dashboard and create/edit/delete project UI.
+- Staged workflow: Description → Review → Plan → Approval → Generation → Result.
+- Show review suggestions distinctly from user text; allow accepting/dismissing and rerunning review.
+- Edit script and scene outline, show duration estimate, and capture explicit approval.
+- Poll or subscribe to generation status; preview video and request an authorized download URL.
+
+The client stores no provider secrets and does not render the production video. Unsaved form state may be held locally, but persisted project state remains authoritative on the server.
+
+### 4.2 API service
+
+Responsibilities:
+
+- Verify Firebase ID tokens and authorize the owner for every project/action.
+- Validate and persist project/plan versions.
+- Call AI provider for brief review and script/scene plan generation.
+- Enforce model input/output limits, per-user quotas, duration constraints, and generation idempotency.
+- Create generation jobs and enqueue worker tasks.
+- Create signed preview/download URLs only after checking the owner's project.
+- Record provider usage and non-sensitive operational events.
+
+Keep provider-specific calls behind small interfaces (`BriefReviewer`, `PlanGenerator`, `SpeechSynthesizer`, `VideoRenderer`, `MediaStore`). Do not add a large plugin framework in the MVP.
+
+### 4.3 AI provider adapter
+
+Responsibilities:
+
+- Request strict JSON for review results and plan generation.
+- Attach a schema version and provider/model identifier to each result.
+- Enforce token and text size caps before calls.
+- Count input/output usage and attach estimated cost to a project/generation record.
+- Set explicit timeouts and map provider errors to retryable/non-retryable application errors.
+- Avoid sending account/profile data; send only the brief and necessary plan context.
+
+The model may suggest likely accuracy concerns but cannot claim authoritative validation. Do not add source-grounded fact checking to the MVP; that would need retrieval/search, citations, and a separate cost/quality design.
+
+### 4.4 Generation worker
+
+The worker runs one generation job at a time per task:
+
+1. Load the project, approved plan version, and job by IDs from the task payload.
+2. Confirm the plan is still approved and its version/hash matches the queued job.
+3. Update job stage to `generating_audio`.
+4. Generate narration per scene or per narration segment, then store temporary audio output.
+5. Update stage to `rendering_scenes`; translate only supported scene schema into animation instructions.
+6. Render scene frames/segments; derive final scene timings from actual audio duration where possible.
+7. Update stage to `assembling`; combine video, narration, and burned-in captions into H.264/AAC MP4 using an FFmpeg build with reviewed licensing/configuration.
+8. Verify output dimensions, duration, tracks, and non-zero file size.
+9. Upload the MP4 to private object storage, save artifact metadata, mark the job `ready`, and remove temporary files.
+10. On failure, persist a safe error code and stage; allow retry from the last reusable successful stage when plan hash and voice settings have not changed.
+
+Set a bounded worker timeout and concurrency. If a real 90-second render exceeds the Cloud Tasks/Cloud Run request path or memory ceiling, switch the renderer to Cloud Run Jobs; do not add that extra orchestration until the benchmark requires it.
+
+## 5. End-to-end request flows
+
+### 5.1 Create project and review brief
+
+1. User signs in with Google via Firebase Auth.
+2. Client obtains a Firebase ID token and sends it as a bearer token to the API.
+3. API verifies the token, applies rate limits, creates the project under the authenticated UID, and validates title, text, duration, and locale.
+4. For review, API stores a `reviewing` operation, invokes the model, validates the returned JSON, and saves review findings tied to the exact brief revision.
+5. The client displays suggestions and permits the user to edit, accept, dismiss, or rerun.
+
+### 5.2 Draft and approve a plan
+
+1. User requests a plan for the current brief revision.
+2. API asks the model for narration plus an ordered scene list with timing and visual specifications.
+3. API validates scene count, supported shapes/components, text length, timing sum, and estimated duration; invalid output gets one bounded repair attempt, then a recoverable error.
+4. API stores the draft as a new immutable plan version; client edits create another version.
+5. Approval binds to the plan version/hash. Any subsequent edit clears approval and requires approval again.
+
+### 5.3 Generate video
+
+1. Client sends `POST /projects/{projectId}/generations` with approved plan ID and an idempotency key.
+2. API validates owner, plan approval, duration, quota, and no conflicting in-progress job. In one Firestore transaction, it creates a `queued` generation record.
+3. API enqueues a Cloud Task containing only project ID and generation ID (no prompt text, narration, or user PII).
+4. Cloud Tasks invokes a private worker endpoint with OIDC authentication.
+5. Worker performs TTS, render, assembly, verification, and storage upload. It updates the generation document at each stage.
+6. Client observes status via Firestore listener or API polling and shows stage-level progress.
+7. On success, API issues a short-lived signed URL for preview/download. On failure, client offers a retry that reuses cached stages when inputs have not changed.
+
+### 5.4 Delete video only
+
+1. User invokes delete video from a ready project.
+2. API verifies owner and deletes the object from storage.
+3. API clears artifact metadata and marks the generation artifact deleted, retaining the project, review, plan, and approval.
+4. Re-generating requires a fresh generation job and is charged as a new render; reusable audio may be cached if settings and text are unchanged.
+
+## 6. Data model
+
+The detailed Firestore schema, indexes, retention, and deletion behavior are specified in [DATABASE_DESIGN.md](./DATABASE_DESIGN.md). That document is the source of truth for collection and field definitions; this section gives the architecture-level overview.
+
+Use Firestore paths scoped by account: user profile/preferences, projects, immutable brief versions, reviews, plan versions, generation jobs, idempotency mappings, usage ledger entries, and monthly quota counters. Keep structured records and metadata in Firestore; store video/audio binaries in private object storage.
+
+The complete collection paths, field types, indexes, ownership rules, lifecycle, and migration notes live in [DATABASE_DESIGN.md](./DATABASE_DESIGN.md). The most important boundaries are:
+
+- A review references the exact brief version it analyzed.
+- A plan references its brief version and has a content hash; approval is bound to that hash.
+- A generation references the approved plan hash and owns the resulting artifact metadata.
+- The model returns a constrained, versioned scene schema. The renderer validates and maps it to fixed templates rather than executing generated markup or code.
+- Storage keys remain private; the API issues short-lived signed URLs after checking ownership.
+
+## 7. API surface
+
+The endpoint names below are an architecture overview. The request/response contract and validation rules are defined in [API_CONTRACTS.md](./API_CONTRACTS.md).
+
+All routes require a valid Firebase ID token except public static assets and health checks. The API derives `uid` from the verified token; never accept `ownerUid` as authority from request JSON.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /v1/projects` | List authenticated user's projects and statuses |
+| `POST /v1/projects` | Create project from title/brief/duration/voice/style |
+| `GET /v1/projects/{id}` | Load project, latest review/plan, and generation status |
+| `PATCH /v1/projects/{id}` | Update project fields and increment brief revision where applicable |
+| `DELETE /v1/projects/{id}` | Soft-delete project; enqueue artifact cleanup |
+| `POST /v1/projects/{id}/reviews` | Run advisory review for current brief revision |
+| `POST /v1/projects/{id}/plans` | Generate a plan draft for current brief revision |
+| `PATCH /v1/projects/{id}/plans/{planId}` | Save user edits as a new version; clear approval |
+| `POST /v1/projects/{id}/plans/{planId}/approve` | Approve exactly this plan hash |
+| `POST /v1/projects/{id}/generations` | Create idempotent generation job |
+| `GET /v1/projects/{id}/generations/{generationId}` | Get progress, safe error, and readiness |
+| `POST /v1/projects/{id}/generations/{generationId}/download-url` | Return short-lived signed URL after ownership check |
+| `DELETE /v1/projects/{id}/generations/{generationId}/artifact` | Delete video object but retain plan and project |
+| `GET /healthz` | Liveness/readiness check; contains no sensitive diagnostics |
+
+Use request IDs and idempotency keys for review, plan, and generation requests. Avoid sending full brief text in task payloads, logs, or error messages.
+
+## 8. State machines and consistency
+
+### Project workflow status
+
+`draft` → `reviewed` → `plan_ready` → `approved` → `generating` → `ready`
+
+Brief edits move the project back to `draft` and invalidate prior review/approval for the changed revision. Plan edits invalidate approval for the previous content hash. Video deletion moves a project from `ready` to `approved` (or `plan_ready` if approval policy requires reapproval) while preserving project data.
+
+### Generation job status
+
+`queued` → `generating_audio` → `rendering_scenes` → `assembling` → `uploading` → `verifying` → `ready`
+
+Any stage can move to `failed` with `failedStage`, `safeErrorCode`, `retryable`, and attempt count. Only the worker changes generation stage after the job is created. Client progress values are display hints, not a guarantee of linear elapsed-time completion.
+
+### Idempotency and retry
+
+- Unique generation idempotency key per user request; duplicate submission returns the existing generation.
+- Worker checks `status` and plan hash before doing billable work.
+- Stage outputs keyed by hash of plan, voice, language, renderer/schema version, and target duration.
+- Retry reuses valid stage outputs and never reuses an artifact if its settings differ.
+- Retry count and backoff are bounded; permanent provider/validation errors are not retried automatically.
+
+## 9. Security, privacy, and abuse controls
+
+- Verify Firebase ID token on API endpoints and check project ownership server-side.
+- Deny direct client access to privileged collections if all app data operations go through the API; if direct Firestore client reads are later introduced, deploy strict owner-based Firestore rules and test them. Admin SDK requests bypass Firestore Security Rules, so API authorization remains mandatory.
+- Use least-privilege service identities for API, task dispatcher, worker, and storage. Worker is private and only accepts authenticated task invocations.
+- Keep Gemini, TTS, and object-store credentials in managed secrets; rotate without code changes.
+- Validate all input sizes and supported durations; limit max description length and scene count.
+- Apply per-user generation limits, concurrency caps, IP-level abuse controls, and cost ceilings. Add CAPTCHA only if abuse patterns justify it.
+- Use provider paid-tier data terms and review retention settings before launch. Do not send unnecessary user identity or profile data to model/TTS vendors.
+- Do not log raw briefs, narration, access tokens, audio, signed URLs, or full prompts. Log project/generation IDs, provider/model, stage, token/character counts, latency, status, and safe error code.
+- Use private object storage, HTTPS, short-lived signed URLs, and a lifecycle policy for expired artifacts.
+- Provide project/account deletion behavior and ensure deletion cleans media objects and temporary files.
+
+## 10. Cost and capacity controls
+
+- Enforce duration options from the server, not only the UI.
+- Track actual AI token usage and TTS characters for each project/generation.
+- Set an initial beta quota as a configurable value (proposed starting point: 10 videos per user per month, maximum one active generation); adjust after usage and budget are observed.
+- Estimate cost before generation and show that generation/retry may use paid services.
+- Configure cloud spend alerts plus application-level circuit breakers. Provider budget alerts are monitoring, not a reliable hard stop.
+- Bound worker concurrency, timeout, retries, output size, and temporary disk usage.
+- Set video retention to 30 days as a proposed default; allow the user to delete earlier. Confirm retention and monthly cap before public launch.
+- Use storage lifecycle deletion and cleanup tasks to handle expired/deleted videos and orphaned intermediate files.
+- Initial per-video estimate remains about $0.04–$0.09 for AI and voice for a 60-second result, before render/storage/egress/retries; use $0.15 as the cautious planning envelope until worker benchmark data is available.
+
+## 11. Deployment and environments
+
+### Environments
+
+- **Local:** Vite client, Firebase Emulator Suite for Auth/Firestore where practical, local API, fake AI/TTS adapters or explicit developer keys, and local sample renderer.
+- **Staging:** isolated Firebase/GCP project, low quotas, test-only provider keys, private test bucket, and short artifact retention.
+- **Production:** separate project and secrets, explicit billing alerts/caps, allowlisted API origins, private task/worker access, and restricted admin access.
+
+Never share production API keys, database, bucket, or OAuth credentials with local/staging environments.
+
+### Region
+
+Choose one region close to the first user base (India is the current assumption) for Firestore and Cloud Run, and co-locate compute with the database where the provider supports it. Confirm Cloud Tasks availability and object-storage transfer costs before creating production resources; Firestore location is difficult to change later.
+
+### CI/CD
+
+- Build and deploy the static frontend and backend/worker containers from versioned source.
+- Use separate deploy targets for staging and production.
+- Run schema/renderer validation and security checks in CI before production deploy.
+- Store provider schemas, scene schema versions, Firestore rules, and infrastructure settings in version control.
+- Make rollbacks possible for app code; retain old renderer/schema support long enough to finish queued jobs.
+
+## 12. Observability and operations
+
+For every generation, record:
+
+- `projectId`, `generationId`, stage transitions, attempt number, model/provider identifiers, token/character usage, estimated/actual cost, stage latency, render duration, file size, validation result, and safe error category.
+- Aggregated measures: completed videos, error rate by stage, p50/p95 generation time, cost/video, quota rejections, retry rate, and download rate.
+- Alerts: provider authentication/configuration failures, elevated worker failures, sustained queue age, budget threshold, abnormal per-user generation, and storage cleanup failures.
+
+Do not record user content in routine logs. For support debugging, provide an explicit opt-in diagnostic path with redaction rather than silently retaining prompts.
+
+## 13. Key architectural decisions (ADR summary)
+
+| ID | Decision | Status | Reason / consequence |
+| --- | --- | --- | --- |
+| ADR-001 | Keep a single web app/API plus a dedicated async generation worker | Proposed | Keeps MVP simple while moving long render work out of user requests |
+| ADR-002 | Require Google sign-in and use Firebase Auth | Selected | Matches PRD and simplifies identity lifecycle |
+| ADR-003 | Use Firestore for project/job metadata; object storage for media | Selected | Small structured records and binary media have different needs |
+| ADR-004 | Require explicit approval of a versioned plan before generation | Selected | Implements product trust/quality gate |
+| ADR-005 | Represent scenes with a strict, versioned declarative schema | Selected | Safe validation and deterministic rendering; disallows model-generated executable code |
+| ADR-006 | Use hosted paid AI and TTS behind replaceable adapters | Proposed | Better consistency and quality than browser-local services; adds variable costs and vendor data terms |
+| ADR-007 | Prefer server-side rendering for production; browser capture is prototype only | Proposed | More reliable output/audio and browser-independent export; requires worker compute |
+| ADR-008 | Keep video objects private and issue short-lived signed URLs | Selected | Owner-only preview/download and controllable retention |
+| ADR-009 | Use Cloudflare R2 for video artifacts | Provisional | Lower download egress exposure, with additional provider integration |
+| ADR-010 | 720p, 16:9, 24 fps; initial artifact retention 30 days | Proposed | Matches the sample and constrains render/storage cost; confirm during MVP implementation |
+
+## 14. Open decisions for review
+
+These do not block this design draft, but should be resolved before production implementation:
+
+1. Approve the proposed service stack or select alternatives in [Architecture Options](./ARCHITECTURE_OPTIONS.md).
+2. Select Gemini model and paid data-handling configuration; decide whether any source-grounded fact-check is in scope (currently no).
+3. Pick the narration provider after comparing real English India/US audio samples.
+4. Choose Motion Canvas vs SVG/Canvas + FFmpeg after rendering 30/60/90-second samples and checking export quality, license, and worker memory/time.
+5. Confirm storage provider, retention period, and initial monthly cost ceiling.
+6. Confirm 720p/24 fps and the initial beta quota.
+7. Select the India deployment region after checking service availability and region-to-region/network pricing.
+
+## 15. Implementation sequence
+
+1. Create repository application skeleton and local/staging configuration.
+2. Implement Google sign-in, owner-scoped projects, Firestore rules/API authorization, and project CRUD.
+3. Implement versioned brief review and plan generation with strict schemas and cost/usage records.
+4. Implement plan editing, approval/hash invalidation, and duration validation.
+5. Spike TTS and renderer choices with one love story and one technical explainer; export video with spoken narration and captions.
+6. Implement generation job/worker, queue, idempotency, progress, retries, storage upload, and signed download.
+7. Implement preview, separate artifact deletion, retention cleanup, usage limits, and cost circuit breakers.
+8. Deploy a limited beta; measure success, reliability, quality, and cost before opening public capacity.
+
+## 16. References
+
+- [Firebase Google sign-in for web](https://firebase.google.com/docs/auth/web/google-signin)
+- [Firebase Admin ID-token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+- [Firestore Security Rules](https://firebase.google.com/docs/firestore/security/get-started)
+- [Cloud Tasks retry configuration](https://docs.cloud.google.com/tasks/docs/configure-retry-task)
+- [Cloud Run Jobs](https://docs.cloud.google.com/run/docs/create-jobs)
+- [Cloud Run pricing](https://cloud.google.com/run/pricing)
+- [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing/)
+- [Google Cloud TTS pricing](https://cloud.google.com/text-to-speech/pricing)
+- [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+- [FFmpeg legal considerations](https://ffmpeg.org/legal.html)
+- [Motion Canvas](https://github.com/motion-canvas/motion-canvas)

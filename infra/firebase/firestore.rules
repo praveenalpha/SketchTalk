@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // The application API owns Firestore access. Keep direct client access
+    // denied until a later, explicit security design enables a scoped path.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

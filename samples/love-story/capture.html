@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two Little Sparks — sample render</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #0b1020; color: #f7f4f0; display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 24px; padding: 28px; }
+    main { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+    canvas { display: block; width: min(100%, 960px); height: auto; aspect-ratio: 16 / 9; border-radius: 16px; box-shadow: 0 24px 80px #0008; background: #111; }
+    .controls { width: min(100%, 960px); display: flex; align-items: center; gap: 14px; }
+    button { background: #f2bb72; border: 0; color: #221b20; font-weight: 700; border-radius: 999px; padding: 12px 22px; font-size: 15px; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #status { color: #c7c9d5; font-size: 14px; }
+    aside { padding: 10px 0; }
+    h1 { font-size: 23px; margin: 0 0 8px; }
+    .muted { color: #a9afc3; line-height: 1.5; font-size: 14px; margin: 0 0 22px; }
+    h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #c7c9d5; margin: 0 0 10px; }
+    ol { padding-left: 20px; margin: 0 0 22px; color: #e6e7ed; line-height: 1.55; font-size: 14px; }
+    li { margin: 0 0 8px; }
+    video { width: min(100%, 960px); border-radius: 12px; display: none; }
+    .tag { display: inline-block; border: 1px solid #ffffff25; border-radius: 999px; padding: 5px 9px; color: #c9ccda; font-size: 12px; margin: 0 5px 6px 0; }
+    @media (max-width: 850px) { body { display: block; padding: 16px; } aside { max-width: 720px; margin: 20px auto; } }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="canvas" width="1280" height="720" aria-label="Animated story preview"></canvas>
+    <div class="controls">
+      <button id="render">Render 30-second sample</button>
+      <span id="status">Preview is ready. Start the render to create a downloadable video file.</span>
+    </div>
+    <video id="preview" controls></video>
+  </main>
+  <aside>
+    <h1>Two Little Sparks</h1>
+    <p class="muted">A gentle animated love story about Lumi and Milo, two fireflies who find each other in a moonlit garden.</p>
+    <div><span class="tag">30 seconds</span><span class="tag">16:9</span><span class="tag">captions</span><span class="tag">soft music</span></div>
+    <h2>Scene plan</h2>
+    <ol>
+      <li>Moonlit garden; Lumi's light flickers.</li>
+      <li>Milo arrives; they notice each other.</li>
+      <li>They float together beside a silver stream.</li>
+      <li>A gust scatters the stars and dims Lumi.</li>
+      <li>Milo stays close and shares his glow.</li>
+      <li>Their lights brighten the garden together.</li>
+    </ol>
+    <h2>Narration draft</h2>
+    <p class="muted">In a garden that woke only at night, Lumi's light flickered whenever she felt shy. One evening she met Milo, a firefly whose glow danced like a little lantern. Together they followed a silver stream through the grass. Then a sudden wind scattered the stars, and Lumi's light went out. Milo stayed beside her and shared his glow. Slowly, Lumi shone again, brighter than before. From then on, the two little sparks lit the garden together.</p>
+  </aside>
+<script>
+const canvas = document.querySelector('#canvas');
+const ctx = canvas.getContext('2d');
+const statusEl = document.querySelector('#status');
+const button = document.querySelector('#render');
+const preview = document.querySelector('#preview');
+const W = canvas.width, H = canvas.height;
+const duration = 30;
+let startAt = performance.now();
+
+function smooth(a,b,t){t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t)}
+function star(x,y,r,a){ctx.globalAlpha=a;ctx.fillStyle='#f4e9d0';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+function heart(x,y,s,a){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.globalAlpha=a;ctx.fillStyle='#ff8eaa';ctx.beginPath();ctx.moveTo(0,.35);ctx.bezierCurveTo(-.7,-.1,-.55,-.6,0,-.25);ctx.bezierCurveTo(.55,-.6,.7,-.1,0,.35);ctx.fill();ctx.restore();ctx.globalAlpha=1}
+function firefly(x,y,t,amber,brightness=1,shy=false){
+  const c=amber?'255,190,102':'144,190,255';
+  const glow=ctx.createRadialGradient(x,y,2,x,y,105);
+  glow.addColorStop(0,`rgba(${c},${.38*brightness})`);glow.addColorStop(1,`rgba(${c},0)`);
+  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(x,y,105,0,Math.PI*2);ctx.fill();
+  const flap=Math.sin(t*11)*7;
+  ctx.save();ctx.translate(x,y+16);ctx.rotate(flap*Math.PI/180);
+  ctx.fillStyle='rgba(221,229,255,.52)';ctx.beginPath();ctx.ellipse(-22,-1,18,8,-.3,0,Math.PI*2);ctx.ellipse(22,-1,18,8,.3,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.fillStyle='#263149';ctx.beginPath();ctx.ellipse(x,y+3,24,31,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#536078';ctx.beginPath();ctx.ellipse(x,y-14,27,22,0,0,Math.PI*2);ctx.fill();
+  ctx.globalAlpha=brightness;ctx.fillStyle=amber?'#ffd58c':'#b6d7ff';ctx.beginPath();ctx.ellipse(x,y+25,12,9,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-8,y-16,4,0,Math.PI*2);ctx.arc(x+8,y-16,4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#202738';ctx.beginPath();ctx.arc(x-7,y-15,1.8,0,Math.PI*2);ctx.arc(x+9,y-15,1.8,0,Math.PI*2);ctx.fill();
+  if(shy){ctx.fillStyle='rgba(255,129,153,.65)';ctx.beginPath();ctx.ellipse(x-16,y-6,5,2.5,0,0,Math.PI*2);ctx.ellipse(x+16,y-6,5,2.5,0,0,Math.PI*2);ctx.fill()}
+}
+function draw(t){
+  const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#111a3b');sky.addColorStop(.58,'#33264d');sky.addColorStop(1,'#111b2c');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  const moon=ctx.createRadialGradient(1050,150,6,1050,150,130);moon.addColorStop(0,'rgba(255,226,174,.30)');moon.addColorStop(1,'rgba(255,226,174,0)');ctx.fillStyle=moon;ctx.fillRect(900,0,300,300);ctx.fillStyle='#f7e5bd';ctx.beginPath();ctx.arc(1050,150,36,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<50;i++){let x=(i*167+71)%W,y=(i*97+23)%420;let a=.38+.52*(.5+.5*Math.sin(t*2+i));if(t>15&&t<21&&i%3===0){x+=Math.sin(t*3+i)*55;y+=(t-15)*12}star(x,y,i%7===0?2.2:1.25,a)}
+  ctx.fillStyle='#192b33';ctx.beginPath();ctx.moveTo(0,500);ctx.quadraticCurveTo(280,345,580,500);ctx.quadraticCurveTo(930,610,1280,430);ctx.lineTo(1280,720);ctx.lineTo(0,720);ctx.fill();
+  ctx.fillStyle='#101e2a';ctx.beginPath();ctx.moveTo(0,602);ctx.quadraticCurveTo(300,510,620,620);ctx.quadraticCurveTo(940,710,1280,584);ctx.lineTo(1280,720);ctx.lineTo(0,720);ctx.fill();
+  ctx.strokeStyle='rgba(137,190,211,.58)';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(100,650);ctx.bezierCurveTo(420,585,740,710,1180,640);ctx.stroke();
+  if(t>15&&t<21){ctx.fillStyle='rgba(50,55,83,.72)';ctx.beginPath();ctx.ellipse(100+(t-15)*23,235,120,40,0,0,Math.PI*2);ctx.ellipse(155+(t-15)*23,219,65,45,0,0,Math.PI*2);ctx.fill();for(let i=0;i<6;i++){ctx.strokeStyle='rgba(225,230,255,.4)';ctx.lineWidth=2;ctx.beginPath();let x=((i*210+(t-15)*110)%1400)-50;ctx.moveTo(x,300+i*25);ctx.lineTo(x+58,294+i*25);ctx.stroke()}}
+  let lx,ly=360,mx,my=350;
+  if(t<5){lx=350+Math.sin(t*1.4)*5;mx=940}
+  else if(t<10){let q=smooth(5,10,t);lx=350+q*175;mx=940-q*175;my=350+q*10}
+  else if(t<15){lx=520+(t-10)*48;mx=690+(t-10)*48}
+  else if(t<20){lx=760-(t-15)*26;mx=880-(t-15)*24}
+  else if(t<25){let q=smooth(20,25,t);lx=630-q*10;mx=750-q*10}
+  else {lx=555+Math.sin(t*1.3)*13;mx=720-Math.sin(t*1.3)*13}
+  let bright=t>20&&t<23?Math.max(.12,(t-20)/3):1;
+  firefly(lx,ly+Math.sin(t*1.3)*12,t,true,bright,t<10);firefly(mx,my-Math.sin(t*1.3)*12,t+.8,false,t>20&&t<23?1.25:1);
+  if((t>12&&t<15)||(t>22&&t<26))heart((lx+mx)/2,270+Math.sin(t*2)*12,1,Math.min(.95,(t-(t>20?22:12))*.45));
+  if(t<4.8||t>26.2){ctx.textAlign='center';ctx.font='700 38px -apple-system, BlinkMacSystemFont, sans-serif';ctx.fillStyle='#ffe8c8';ctx.fillText('TWO LITTLE SPARKS',W/2,98);ctx.font='20px -apple-system, BlinkMacSystemFont, sans-serif';ctx.fillStyle='rgba(246,240,235,.85)';ctx.fillText(t<4.8?'a little love story':'lighting the garden together',W/2,132)}
+  const lines=[
+    [0,5.2,'Somewhere, night had its own little garden.'],
+    [5.2,10.1,'Lumi met Milo, whose light danced like a lantern.'],
+    [10.1,15.1,'Together, they followed a silver stream.'],
+    [15.1,20.2,"Then the wind came, and Lumi's light went out."],
+    [20.2,25.2,'Milo stayed close and shared his glow.'],
+    [25.2,30,'Two little sparks, lighting the garden together.']
+  ];
+  const line=lines.find(a=>t>=a[0]&&t<a[1]);if(line){ctx.fillStyle='rgba(7,10,22,.76)';ctx.beginPath();ctx.roundRect(175,633,930,52,18);ctx.fill();ctx.textAlign='center';ctx.font='20px -apple-system, BlinkMacSystemFont, sans-serif';ctx.fillStyle='#fff';ctx.fillText(line[2],W/2,666)}
+}
+function loop(now){draw((now-startAt)/1000);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+function startMusic(audioContext,destination){
+  const gain=audioContext.createGain();gain.gain.value=.018;gain.connect(destination);
+  const notes=[261.63,329.63,392,329.63,293.66,349.23,440,349.23];let index=0;
+  const play=()=>{const osc=audioContext.createOscillator(),env=audioContext.createGain();osc.type='sine';osc.frequency.value=notes[index++%notes.length];env.gain.setValueAtTime(.0001,audioContext.currentTime);env.gain.exponentialRampToValueAtTime(.13,audioContext.currentTime+.08);env.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+1.05);osc.connect(env);env.connect(gain);osc.start();osc.stop(audioContext.currentTime+1.1)};
+  play();const timer=setInterval(play,1250);return()=>clearInterval(timer)
+}
+
+button.addEventListener('click',async()=>{
+  button.disabled=true;preview.style.display='none';statusEl.textContent='Rendering the animated story… this takes 30 seconds.';
+  const stream=canvas.captureStream(24), audioContext=new AudioContext(), audioDestination=audioContext.createMediaStreamDestination();
+  const stopMusic=startMusic(audioContext,audioDestination);stream.addTrack(audioDestination.stream.getAudioTracks()[0]);
+  const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
+  if(!mime){statusEl.textContent='This browser cannot record the sample format.';button.disabled=false;return}
+  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4_000_000});const chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onerror=()=>{statusEl.textContent='Recording failed. Try another browser.';button.disabled=false;stopMusic();audioContext.close()};
+  recorder.onstop=async()=>{
+    stopMusic();audioContext.close();stream.getTracks().forEach(track=>track.stop());
+    const blob=new Blob(chunks,{type:mime});preview.src=URL.createObjectURL(blob);preview.style.display='block';
+    statusEl.textContent=`Uploading ${(blob.size/1024/1024).toFixed(1)} MB render…`;
+    try{const response=await fetch('/upload',{method:'POST',headers:{'Content-Type':mime},body:blob});const result=await response.json();if(!response.ok)throw new Error(result.error||'Upload failed');statusEl.innerHTML=`Saved <a href="${result.url}" download style="color:#f2bb72">${result.name}</a> · ${(blob.size/1024/1024).toFixed(1)} MB`}
+    catch(error){statusEl.textContent=`Preview is ready, but saving failed: ${error.message}`}
+    button.disabled=false;
+  };
+  recorder.start(500);startAt=performance.now();requestAnimationFrame(loop);
+  setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},duration*1000);
+});
+</script>
+</body>
+</html>

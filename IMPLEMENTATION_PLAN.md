@@ -1,0 +1,163 @@
+# SketchTalk — Implementation Plan
+
+**Status:** Scaffold created; product features not implemented  
+**Plan style:** One small, reviewable step at a time  
+**Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
+
+## How we will work
+
+1. We work on exactly one numbered step at a time.
+2. Before a step, we agree on its behavior and acceptance checks. Any new open decision is recorded here instead of silently guessed.
+3. We implement only that step, then review the files and result together.
+4. We mark a step complete only after you have reviewed it. The next step stays untouched until then.
+5. Provider integrations and real video generation come after a small local end-to-end path and a separate render/TTS feasibility decision.
+
+Each step is intended to be small enough to understand and review in one sitting. The checkboxes track implementation progress, not tests. No product feature is marked complete by the scaffold alone.
+
+## Current position
+
+- [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
+- [ ] **Step 1 — Prepare the local development environment.** Install a supported Node.js/npm version, install workspace dependencies, and confirm the web/API shells start. No application behavior is added.
+
+We will begin Step 1 only after reviewing this scaffold together.
+
+## MVP feature map
+
+| Area | User outcome | Plan steps |
+| --- | --- | --- |
+| Public website | Understand SketchTalk and start creating | 2–3 |
+| Account | Sign in with Google, onboard, sign out safely | 4–7 |
+| Projects | Create, find, rename, reopen, and delete private projects | 8–12 |
+| Brief | Write a description and choose duration/voice | 13–17 |
+| AI review | See advisory clarity, completeness, and possible-accuracy suggestions | 18–22 |
+| Script and scenes | Draft, edit, reorder, and approve a narration/scene plan | 23–29 |
+| Video pipeline | Generate narration, captions, animation, and an MP4 asynchronously | 30–42 |
+| Video library | Track progress, preview, download, retry, and delete the video artifact | 43–49 |
+| Safety and launch | Quotas, privacy cleanup, monitoring, deployment, and beta readiness | 50–56 |
+
+## Ordered implementation steps
+
+### Phase 0 — Workspace and UI foundation
+
+- [x] **0.1 Repository scaffold.** Create the web/API/worker/contracts workspaces and minimal entry files.
+- [x] **0.2 Project map and roadmap.** Link the existing product documents and record the incremental implementation order.
+- [ ] **1.1 Local runtime.** Install Node.js 22.12+ and npm 10+; record the chosen version in the repository once available.
+- [ ] **1.2 Install workspace dependencies.** Generate the npm lockfile and confirm dependency installation is repeatable.
+- [ ] **1.3 Start the empty web shell.** Confirm the Vite React shell opens locally; keep the scaffold message only.
+- [ ] **1.4 Start the API shell.** Confirm `GET /healthz` responds locally; keep all product API routes absent.
+- [ ] **2.1 Add design tokens.** Translate the reviewed Stitch palette, type scale, spacing, and responsive breakpoints into CSS variables.
+- [ ] **2.2 Add shared app primitives.** Create only the first small reusable controls needed by the home/auth shell, with keyboard focus and contrast states.
+- [ ] **2.3 Add route skeleton.** Add public, auth, and signed-in route placeholders; verify unknown paths have a clear not-found page.
+
+### Phase 1 — Public site and account access
+
+- [ ] **3.1 Build the public home hero.** Add the SketchTalk headline, illustration area, short value proposition, and primary/secondary actions.
+- [ ] **3.2 Build the “how it works” section.** Explain Describe → Review → Generate in three concise steps.
+- [ ] **3.3 Build sample-video and audience sections.** Show story, coding, and science examples; keep links clearly marked as samples until actual videos are connected.
+- [ ] **3.4 Finish public navigation and footer.** Add sign-in, privacy/terms placeholders, and responsive behavior.
+- [ ] **4.1 Configure Firebase web app for local development.** Add environment validation and document the Firebase project setup without committing credentials.
+- [ ] **4.2 Implement Google sign-in.** Add the Google provider flow and understandable loading/error/cancel states.
+- [ ] **4.3 Implement sign-out.** Add the settings modal and confirm that cancel/stay-signed-in preserves the session.
+- [ ] **4.4 Protect signed-in routes.** Redirect signed-out users to sign-in and return them to their requested destination after authentication.
+- [ ] **5.1 Add first-run creator profile choice.** Save educator/developer/storyteller/other preference and allow skipping or changing it later.
+
+### Phase 2 — API, data, and projects
+
+- [ ] **6.1 Select the API framework.** Compare a minimal Node framework against the architecture needs; record the decision before adding dependencies.
+- [ ] **6.2 Configure Firebase Admin and token verification.** Verify Firebase ID tokens at the API boundary; add safe error responses and request IDs.
+- [ ] **6.3 Connect Firestore in local development.** Configure emulator/project selection and keep production credentials out of local files.
+- [ ] **6.4 Add API authorization helpers.** Derive the user UID from the verified token and centralize owner checks.
+- [ ] **7.1 Define shared project types.** Add resource types from the API contract without exposing Firestore document shapes to the browser.
+- [ ] **7.2 Create a project.** Implement one authenticated create-project endpoint and its persistence path.
+- [ ] **7.3 List the current user’s projects.** Return only owner-scoped summaries with stable status and timestamps.
+- [ ] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.
+- [ ] **7.5 Rename a project.** Add title update with bounds and save feedback.
+- [ ] **7.6 Soft-delete a project.** Hide it from normal lists; defer media cleanup until that workflow exists.
+- [ ] **8.1 Build the dashboard empty state.** Help a new user start the first project.
+- [ ] **8.2 Connect project list to the dashboard.** Show real project title, status, and last-updated time.
+- [ ] **8.3 Add create/open/rename/delete dashboard actions.** Wire each control to the project API and show success/error states.
+
+### Phase 3 — Brief and advisory review
+
+- [ ] **9.1 Define brief limits and settings allowlists.** Set description length, supported durations, English voice IDs, and default visual style.
+- [ ] **9.2 Build the description form.** Add title, text input, duration choices, and voice selection using the approved Stitch flow.
+- [ ] **9.3 Save immutable brief versions.** Save only on explicit save or stage transition; do not create a database version per keystroke.
+- [ ] **9.4 Restore saved drafts.** Reopen a project with its current brief and settings after navigation/refresh.
+- [ ] **10.1 Define review result schema.** Validate categories, severity, messages, and user disposition; label findings as advisory.
+- [ ] **10.2 Add a local mock reviewer.** Produce deterministic review responses for manual UI development without paid provider calls.
+- [ ] **10.3 Add review API operation.** Tie the review to the exact brief version and return cached results unless a fresh review is requested.
+- [ ] **10.4 Render review suggestions.** Separate user text from suggestions; provide accept/dismiss and uncertainty copy.
+- [ ] **10.5 Edit and rerun review.** Create a new brief version and ensure old findings cannot appear as current.
+- [ ] **10.6 Choose and connect the AI provider.** Confirm model, data terms, output limits, price controls, and server-side secret setup before live calls.
+
+### Phase 4 — Script, scene plan, and approval
+
+- [ ] **11.1 Define the versioned scene schema.** Choose the first small allowlist of declarative animated-diagram scene types.
+- [ ] **11.2 Add a mock plan generator.** Return a sample narration and ordered scenes for the love-story and coding examples.
+- [ ] **11.3 Add plan-draft API operation.** Validate duration, scene count, field lengths, and allowed visual types before saving.
+- [ ] **11.4 Build the script editor.** Let the user edit narration and see a readable estimated duration.
+- [ ] **11.5 Build scene cards.** Let the user edit scene narration and visual cues one scene at a time.
+- [ ] **11.6 Add scene reordering.** Persist order and make keyboard-accessible move-up/move-down actions available.
+- [ ] **11.7 Save plan versions.** Preserve each meaningful edit as a new plan version with a content hash.
+- [ ] **11.8 Add explicit plan approval.** Bind approval to the exact plan hash; changing content clears approval.
+- [ ] **11.9 Connect the live plan provider.** Enable paid AI plan generation only after the schema and cost safeguards are reviewed.
+
+### Phase 5 — Narration and renderer feasibility
+
+- [ ] **12.1 Compare English voice candidates.** Listen to India/US English samples for pronunciation, naturalness, and cost.
+- [ ] **12.2 Choose TTS provider and voice IDs.** Record availability, limits, terms, and expected per-video cost.
+- [ ] **12.3 Render one narrated 30-second sample.** Measure actual audio timing and inspect caption sync.
+- [ ] **12.4 Compare renderer options.** Produce a 30-second love story and technical explainer using candidate scene renderers.
+- [ ] **12.5 Decide MP4 settings.** Confirm aspect ratio, resolution, frame rate, codec, and render-time/memory limits from actual artifacts.
+- [ ] **12.6 Decide media storage and retention.** Compare same-cloud storage with R2, sign URL behavior, lifecycle policy, and expected egress cost.
+- [ ] **12.7 Record the pipeline ADR.** Update architecture and this roadmap with the selected provider/renderer choices before production integration.
+
+### Phase 6 — Asynchronous generation
+
+- [ ] **13.1 Add generation resource schema.** Define durable statuses, stages, safe errors, attempt counts, and artifact metadata.
+- [ ] **13.2 Create a local fake worker.** Move a job through progress stages using deterministic sample output without external services.
+- [ ] **13.3 Add idempotent generation request.** Require approved plan/hash, quota reservation, and one active generation per project.
+- [ ] **13.4 Add queue integration.** Enqueue only project/generation IDs; authenticate worker delivery and bound retries.
+- [ ] **13.5 Add worker task validation.** Recheck owner-independent internal authorization, approved plan hash, and stage idempotency before work.
+- [ ] **13.6 Add narration stage.** Generate or load per-scene audio and record duration/usage without logging script text.
+- [ ] **13.7 Add captions.** Align captions to narration segments and validate readable timing.
+- [ ] **13.8 Add scene rendering.** Convert the allowlisted scene schema to the chosen renderer; do not execute model-generated code/markup.
+- [ ] **13.9 Assemble and verify MP4.** Combine animation/audio/captions, check stream metadata and playback, then mark ready.
+- [ ] **13.10 Upload private artifacts.** Store media under owner/project/generation-scoped private keys and save metadata only in Firestore.
+- [ ] **13.11 Add progress UI.** Poll the API with bounded backoff and keep progress visible after page refresh.
+- [ ] **13.12 Add failure and retry behavior.** Show safe messages; retry only eligible stages with idempotency and bounded attempts.
+
+### Phase 7 — Result and cost controls
+
+- [ ] **14.1 Build the video result player.** Preview the generated MP4 with keyboard-accessible controls and captions.
+- [ ] **14.2 Add authorized download URLs.** Verify ownership before returning short-lived URLs; never expose raw storage keys.
+- [ ] **14.3 Add delete-video-artifact action.** Remove the MP4 while preserving project, brief, review, plan, and approval history.
+- [ ] **14.4 Add usage ledger.** Record provider, stage, measured units, estimated cost, and generation ID without user content.
+- [ ] **14.5 Add per-user quota and spending caps.** Reserve before billable calls and enforce server-side ceilings.
+- [ ] **14.6 Add retention cleanup.** Remove expired media and temporary files while keeping documented project data behavior.
+- [ ] **14.7 Add project/account deletion workflow.** Define recoverability, cascading cleanup, and Firebase Auth deletion order.
+
+### Phase 8 — Release preparation
+
+- [ ] **15.1 Add operational logging and alerts.** Track request IDs, safe error codes, queue age, render failures, and cost thresholds.
+- [ ] **15.2 Configure staging environments.** Separate Firebase, secrets, storage, and service accounts from production.
+- [ ] **15.3 Deploy the public site/API/worker.** Choose the hosting providers and region from the recorded architecture decisions.
+- [ ] **15.4 Add product funnel events.** Measure project creation, review, approval, successful render, download, and user feedback without collecting unnecessary content.
+- [ ] **15.5 Run a small private beta.** Review quality, failure, time-to-video, and per-video cost before increasing capacity.
+- [ ] **15.6 Review launch readiness.** Confirm privacy copy, deletion, retention, accessibility, quotas, and recovery steps.
+
+## Decisions intentionally left open
+
+- Hosting provider for the static web app.
+- API framework within Node.js + TypeScript.
+- Gemini model/data configuration and paid AI limits.
+- TTS provider and final English voice set.
+- Renderer and encoding approach.
+- Video object storage provider and retention period.
+- Deployment region and monthly/per-user cost caps.
+
+These choices do not block the directory scaffold. They must be resolved at the numbered steps that need them, before connecting the relevant paid or production service.
+
+## Scaffold note
+
+The initial workspace uses React 19.3, Vite 8, TypeScript 7, and Node.js 22.12+ as a starting toolchain. Vite's current guide lists Node.js 20.19+ or 22.12+ as its runtime floor. The local environment currently has no `node` executable, so no npm install, lockfile generation, build, or runtime check has been performed. Revisit dependency versions when Node is installed and record the resulting lockfile before adding features.
