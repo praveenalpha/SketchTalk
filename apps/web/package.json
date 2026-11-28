@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
+    "@sketchtalk/contracts": "*",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

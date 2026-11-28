@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { ProjectSummary } from '@sketchtalk/contracts';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
 import { creatorTypes, type CreatorType } from '../auth/userProfile';
+import { loadProjects, ProjectsApiError } from './projectsApi';
 import './dashboard.css';
 
 const creatorTypeDetails: Record<CreatorType, { label: string; description: string; icon: string }> = {
@@ -11,6 +13,24 @@ const creatorTypeDetails: Record<CreatorType, { label: string; description: stri
   other: { label: 'Something else', description: 'A little bit of everything', icon: '✧' },
 };
 
+const workflowLabels: Record<ProjectSummary['workflowStage'], string> = {
+  draft: 'Draft',
+  reviewing: 'In review',
+  needs_review: 'Needs review',
+  plan_ready: 'Plan ready',
+  approved: 'Approved',
+  generating: 'Generating',
+  ready: 'Ready',
+  failed: 'Needs attention',
+  deleted: 'Deleted',
+};
+
+function formatUpdatedAt(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Updated recently';
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
+}
+
 export function DashboardPage() {
   const { user, creatorType, isLoading, profileError, retryProfile, saveCreatorType, signOut } = useAuth();
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -19,6 +39,11 @@ export function DashboardPage() {
   const [isEditingCreatorType, setIsEditingCreatorType] = useState(false);
   const [creatorTypeSkipped, setCreatorTypeSkipped] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+  const [isLoadingMoreProjects, setIsLoadingMoreProjects] = useState(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const displayName = user?.displayName || 'Creator';
   const firstName = displayName.split(' ')[0];
   const initials = displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
@@ -29,6 +54,72 @@ export function DashboardPage() {
       document.title = 'SketchTalk — Turn ideas into animated stories';
     };
   }, []);
+
+  const fetchProjectPage = useCallback(async (cursor: string | null, signal?: AbortSignal) => {
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    return loadProjects(idToken, cursor, signal);
+  }, [user]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setProjects([]);
+    setNextCursor(null);
+    setProjectsError(null);
+    setIsLoadingProjects(true);
+
+    void fetchProjectPage(null, controller.signal)
+      .then((page) => {
+        if (!page) return;
+        setProjects(page.items);
+        setNextCursor(page.nextCursor);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setProjectsError(error instanceof ProjectsApiError
+          ? error.message
+          : 'We could not load your projects right now. Please try again.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingProjects(false);
+      });
+
+    return () => controller.abort();
+  }, [fetchProjectPage]);
+
+  const handleLoadMoreProjects = async () => {
+    if (!nextCursor || isLoadingMoreProjects) return;
+    setIsLoadingMoreProjects(true);
+    setProjectsError(null);
+    try {
+      const page = await fetchProjectPage(nextCursor);
+      if (!page) return;
+      setProjects((current) => [...current, ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (error: unknown) {
+      setProjectsError(error instanceof ProjectsApiError
+        ? error.message
+        : 'We could not load more projects right now. Please try again.');
+    } finally {
+      setIsLoadingMoreProjects(false);
+    }
+  };
+
+  const handleRetryProjects = async () => {
+    setIsLoadingProjects(true);
+    setProjectsError(null);
+    try {
+      const page = await fetchProjectPage(null);
+      setProjects(page?.items ?? []);
+      setNextCursor(page?.nextCursor ?? null);
+    } catch (error: unknown) {
+      setProjectsError(error instanceof ProjectsApiError
+        ? error.message
+        : 'We could not load your projects right now. Please try again.');
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  };
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -136,7 +227,23 @@ export function DashboardPage() {
               {isLoading ? 'Saving profile…' : 'Retry profile setup'}
             </button>
           </section>
-        ) : (
+        ) : isLoadingProjects ? (
+          <section className="dashboard-project-message" role="status" aria-live="polite">
+            <span className="dashboard-empty-icon" aria-hidden="true">✦</span>
+            <p>Gathering your projects…</p>
+          </section>
+        ) : projectsError && projects.length === 0 ? (
+          <section className="dashboard-project-message dashboard-project-message-error" aria-labelledby="project-load-error-title">
+            <span className="dashboard-empty-icon" aria-hidden="true">✦</span>
+            <div>
+              <h2 id="project-load-error-title">Your projects didn’t load.</h2>
+              <p>{projectsError}</p>
+              <button className="dashboard-primary-action" type="button" onClick={() => void handleRetryProjects()} disabled={isLoadingProjects}>
+                Try again
+              </button>
+            </div>
+          </section>
+        ) : projects.length === 0 ? (
           <section className="dashboard-empty-state" aria-labelledby="empty-state-title">
             <div className="dashboard-empty-art" aria-hidden="true">
               <span className="dashboard-art-spark spark-one">✦</span>
@@ -155,11 +262,32 @@ export function DashboardPage() {
               <span className="dashboard-next-step"><span aria-hidden="true">✦</span> Project creation is the next feature we’re building.</span>
             </div>
           </section>
+        ) : (
+          <section className="dashboard-project-list" aria-label="Your saved projects" aria-busy={isLoadingProjects}>
+            {projects.map((project) => (
+              <article className="dashboard-project-card" key={project.id}>
+                <div className="dashboard-project-art" aria-hidden="true"><span>✦</span></div>
+                <div className="dashboard-project-details">
+                  <h3>{project.title}</h3>
+                  <p>Updated {formatUpdatedAt(project.updatedAt)}</p>
+                </div>
+                <span className={`dashboard-project-status status-${project.workflowStage}`}>
+                  <span aria-hidden="true" />{workflowLabels[project.workflowStage]}
+                </span>
+              </article>
+            ))}
+            {projectsError && <p className="dashboard-alert" role="alert">{projectsError}</p>}
+            {nextCursor && (
+              <button className="dashboard-load-more" type="button" onClick={() => void handleLoadMoreProjects()} disabled={isLoadingMoreProjects}>
+                {isLoadingMoreProjects ? 'Loading projects…' : 'Load more projects'}
+              </button>
+            )}
+          </section>
         )}
 
         <section className="dashboard-projects-heading" aria-label="Projects">
-          <div><h2>Your projects</h2><span>0 projects</span></div>
-          <p>Every new story will find a home here.</p>
+          <div><h2>Your projects</h2><span>{isLoadingProjects ? 'Loading…' : `${projects.length}${nextCursor ? '+' : ''} ${projects.length === 1 && !nextCursor ? 'project' : 'projects'}`}</span></div>
+          <p>{projects.length > 0 ? 'Your saved ideas, all in one place.' : 'Every new story will find a home here.'}</p>
         </section>
       </main>
     </div>

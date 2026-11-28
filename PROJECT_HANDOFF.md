@@ -98,15 +98,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 7.2 (create project): accepted by the user; `POST /v1/projects` creates owner-scoped project and brief records atomically.
 - Step 7.3 (list projects): QA passed and accepted by the user; pagination, owner scope, errors, ordering, build/typecheck, and index manifest were verified. Emulator test data was removed.
 - Step 7.4 (load project): QA passed and accepted by the user; ownership, current brief selection, not-found behavior, and safe resource shape were verified.
-- Step 7.5 (rename project): implemented in local commit `36b618a`; awaiting user QA sign-off. Review `apps/api/src/projects/renameProject.ts` and the `PATCH /v1/projects/{projectId}` contract.
-- Step 7.6 (soft-delete project): implemented locally; awaiting user QA. Review `apps/api/src/projects/deleteProject.ts` and the `DELETE /v1/projects/{projectId}` contract. The route hides projects from normal access but does not purge media or child records.
-- Project creation, listing, and detail retrieval (Steps 7.2–7.4): accepted by the user. Project rename and soft-delete have local implementations; brief review, plan editing, and video generation remain planned.
+- Steps 7.5 and 7.6 (rename and soft-delete): QA passed November 29, 2026. Typecheck/build and emulator endpoint checks passed for validation, owner scope, unchanged brief history, atomic soft-delete, generic 404 behavior, list/detail/rename exclusion, and child-record retention. Emulator accounts and records were removed. Soft-delete does not purge media or child records.
+- Step 8.2 (dashboard project list): implemented locally; awaiting review/QA. The dashboard fetches authenticated, paginated project summaries and displays title, status, and updated date, with loading/error/empty/retry/load-more states.
+- Project creation, listing, detail retrieval, rename, and soft-delete (Steps 7.2–7.6): accepted by the user. Dashboard project listing is implemented locally; create/open/rename/delete dashboard actions and later brief/video workflows remain planned.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename and soft-delete feature commits and is two commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
+The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename, soft-delete, and dashboard project-list commits and is three commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -115,7 +115,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the Step 7.5 and 7.6 commits after GitHub authentication is available. Do not reset or force-push.
+Verify the remote branch contains the Step 7.5, 7.6, and Step 8.2 commits after GitHub access is available. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -126,12 +126,11 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 4. Confirm the checked-out branch and latest commit. Until the local commits are pushed, the remote will not include the rename or soft-delete features.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Review and QA the Step 7.5 rename and Step 7.6 soft-delete features before continuing one numbered feature at a time.
+6. Review and QA the Step 8.2 dashboard project list before continuing one numbered feature at a time.
 
 ## 8. Immediate next actions
 
-1. QA `PATCH /v1/projects/{projectId}` for owner scoping, title validation, updated timestamp, and unchanged brief history.
-2. QA `DELETE /v1/projects/{projectId}` for owner scope, soft-delete metadata, generic 404 behavior, and exclusion from list/detail/rename.
-3. Push the Step 7.5 and Step 7.6 commits after GitHub authentication is available.
-4. Continue with Step 8.2, connecting the project list to the dashboard, after review/sign-off.
+1. QA Step 8.2 in the browser with an empty account, seeded project records, pagination, API errors, and auth expiration.
+2. Push the Step 7.5, 7.6, and 8.2 commits after GitHub access is available.
+3. Continue to Step 8.3 dashboard create/open/rename/delete actions after review/sign-off.
 
