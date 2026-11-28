@@ -12,6 +12,10 @@
     "./reviewPolicy": {
       "types": "./reviewPolicy.d.ts",
       "import": "./reviewPolicy.js"
+    },
+    "./scenePolicy": {
+      "types": "./scenePolicy.d.ts",
+      "import": "./scenePolicy.js"
     }
   }
 }

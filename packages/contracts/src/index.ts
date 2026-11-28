@@ -32,6 +32,21 @@ export type {
   ReviewSeverity,
   ReviewStatus,
 } from '../reviewPolicy.js';
+export {
+  parseSceneVisual,
+  SceneSchemaError,
+  sceneSchemaVersion,
+  sceneVisualLimits,
+  sceneVisualTypes,
+} from '../scenePolicy.js';
+export type {
+  ArraySearchVisual,
+  ConceptMapVisual,
+  ProcessFlowVisual,
+  SceneVisual,
+  SceneVisualType,
+  TitleCardVisual,
+} from '../scenePolicy.js';
 export type {
   ProjectDurationSeconds,
   ProjectLanguage,

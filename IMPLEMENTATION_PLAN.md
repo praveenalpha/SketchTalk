@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, dashboard, project CRUD/listing, brief editing/versioning/restoration, advisory-review schema, review API/UI, stale-review handling, and gated Gemini adapter are implemented; Steps 10.2–10.6 await combined QA
+**Status:** Public site, Google authentication, Firebase profile persistence, dashboard, project CRUD/listing, brief editing/versioning/restoration, advisory-review workflow, and gated Gemini adapter are implemented; reported review findings have been addressed; Step 11.1 scene schema is implemented and awaiting review/QA
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Steps 10.3–10.6 are implemented together: saved-version review API, review UI/dispositions, stale review invalidation, and gated Gemini provider. Awaiting your combined QA. Browser UI verification for Steps 8.2–8.3 and the 9.2–10.5 screens remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
+**Current focus:** Step 11.1 defines the first versioned declarative scene schema. Four safe diagram visuals are now available as shared contract types and runtime validation. It awaits typecheck/build, schema boundary QA, and your review before Step 11.2. Review-flow QA and browser checks from earlier steps remain open. Project cleanup retains data for 30 days; object-storage cleanup requires an adapter before generated media is used.
 
 ## MVP feature map
 
@@ -166,6 +166,10 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 ### Phase 4 — Script, scene plan, and approval
 
 - [ ] **11.1 Define the versioned scene schema.** Choose the first small allowlist of declarative animated-diagram scene types.
+
+**Step 11.1 behavior and implementation:** Added version 1 of the renderer-independent scene visual schema in `packages/contracts/scenePolicy.js` with TypeScript declarations. It supports `title_card`, `concept_map`, `process_flow`, and `array_search`, with strict unknown-field rejection, normalized bounded text, node/link/index validation, and immutable allowlists/limits. The schema accepts only structured primitive data; it does not accept executable markup, raw SVG, code, or arbitrary URLs. API and database docs now show the exact supported fields and limits. No renderer or plan endpoint is part of this step.
+
+**Step 11.1 status:** Implementation is present. Typecheck/build and parser boundary QA have not yet been run; step remains open for QA and user review. The four-type allowlist is a deliberate initial design choice and can be revised before the mock planner consumes it.
 - [ ] **11.2 Add a mock plan generator.** Return a sample narration and ordered scenes for the love-story and coding examples.
 - [ ] **11.3 Add plan-draft API operation.** Validate duration, scene count, field lengths, and allowed visual types before saving.
 - [ ] **11.4 Build the script editor.** Let the user edit narration and see a readable estimated duration.

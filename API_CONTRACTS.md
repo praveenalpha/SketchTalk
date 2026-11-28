@@ -143,9 +143,9 @@ The shared runtime schema and types are exported by `@sketchtalk/contracts/revie
       "visual": {
         "type": "array_search",
         "title": "Find the target",
-        "items": [4, 9, 13, 21, 28],
+        "items": ["4", "9", "13", "21", "28"],
         "highlightIndexes": [],
-        "labels": []
+        "pointers": []
       }
     }
   ],
@@ -154,7 +154,7 @@ The shared runtime schema and types are exported by `@sketchtalk/contracts/revie
 }
 ```
 
-Scene `visual` is a discriminated union from an allowlist agreed with the renderer. The example is illustrative; implementation must publish the exact supported types and constraints in the versioned scene schema. Never accept raw HTML, JavaScript, CSS, SVG strings, shell commands, or arbitrary URLs as visuals.
+The current scene schema is version 1 and is implemented in `@sketchtalk/contracts/scenePolicy`. Its visual discriminators are `title_card`, `concept_map`, `process_flow`, and `array_search`. Titles are limited to 80 Unicode code points, subtitles to 160, and diagram labels to 48. Concept maps allow 2–8 uniquely identified nodes and 1–10 connections between existing nodes; process flows allow 2–6 steps and one active step index; array-search diagrams allow 2–12 text items, unique highlighted indexes, and up to three labeled pointers. Unknown fields, out-of-range indexes, and unsupported visual types are rejected by the shared parser. Never accept raw HTML, JavaScript, CSS, SVG strings, shell commands, or arbitrary URLs as visuals.
 
 ### 4.4 Generation
 
@@ -510,9 +510,9 @@ Creates a new plan version from user edits. The original remains available in hi
       "visual": {
         "type": "array_search",
         "title": "Find the target",
-        "items": [4, 9, 13, 21, 28],
+        "items": ["4", "9", "13", "21", "28"],
         "highlightIndexes": [],
-        "labels": []
+        "pointers": []
       }
     }
   ]

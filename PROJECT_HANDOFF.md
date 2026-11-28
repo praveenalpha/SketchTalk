@@ -5,6 +5,15 @@
 **Repository:** [praveenalpha/SketchTalk](https://github.com/praveenalpha/SketchTalk)  
 **Current local branch:** `main`
 
+## Latest continuation checkpoint — November 29, 2026
+
+- Current implementation focus: Phase 4, Step 11.1 — versioned declarative scene visuals.
+- Added shared scene schema v1 with `title_card`, `concept_map`, `process_flow`, and `array_search`; strict parsing and bounds are in `packages/contracts/scenePolicy.js` and `.d.ts`.
+- Updated API/database contracts and the implementation roadmap alongside the code. No renderer, plan API, or mock generator is included in Step 11.1.
+- Typecheck/build and scene-parser boundary QA have not been run. Keep Step 11.1 open until QA and user review; do not proceed to Step 11.2 before that review.
+- The previous code-review fixes are committed as `4250345`; Step 11.1 is committed as `14e089e`. Check `git status` and `git log` before continuing; this local branch is one commit ahead of `origin/main` until pushed.
+- Earlier review-flow combined QA and browser checks remain open. The cleanup worker needs scheduling, and generated media needs an object-storage cleanup adapter before production use.
+
 This file is the portable continuity record. The product documents linked below remain the detailed source of truth for requirements, architecture, database shape, and API behavior. Do not put passwords, OAuth secrets, service-account JSON, or other credentials in this document or the repository.
 
 ## 1. Product in one minute

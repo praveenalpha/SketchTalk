@@ -217,14 +217,18 @@ Suggested scene map:
   "visual": {
     "type": "array_search",
     "title": "Find the target",
-    "items": [4, 9, 13, 21, 28],
+    "items": ["4", "9", "13", "21", "28"],
     "highlightIndexes": [2],
-    "labels": ["low", "middle", "high"]
+    "pointers": [
+      { "index": 0, "label": "low" },
+      { "index": 2, "label": "middle" },
+      { "index": 4, "label": "high" }
+    ]
   }
 }
 ```
 
-Only supported primitive values and visual types are stored. Never store or execute model-generated HTML, JavaScript, CSS, raw SVG, or shell strings. Validate scene count, text length, element count, numeric ranges, and total durations before accepting the plan.
+Scene schema version 1 is defined by `@sketchtalk/contracts/scenePolicy`; the shared parser normalizes and rejects untrusted visual objects. Supported visual types are `title_card`, `concept_map`, `process_flow`, and `array_search`. Limits are: title 80 Unicode code points, subtitle 160, diagram label 48, up to 8 concept nodes and 10 links, 6 flow steps, 12 array items, and 3 array pointers. IDs must be unique within a concept map; connections must reference existing nodes; array indexes must be unique and in range. Never store or execute model-generated HTML, JavaScript, CSS, raw SVG, shell strings, or arbitrary URLs. The plan API will separately validate scene count, narration/caption text, order, and total durations.
 
 ### 4.6 `projects/{projectId}/generations/{generationId}`
 
