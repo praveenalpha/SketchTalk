@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { verifyFirebaseIdToken, type AuthenticatedUser } from './auth/verifyFirebaseToken.js';
 import { ApiError } from './errors.js';
@@ -47,7 +48,8 @@ export function buildServer(): FastifyInstance {
     reply.header('x-request-id', request.id);
 
     const pathname = new URL(request.url, 'http://localhost').pathname;
-    if (!pathname.startsWith('/v1/') || pathname === '/v1/healthz') return;
+    const isPublicHealthCheck = request.method === 'GET' && pathname === '/v1/healthz';
+    if (!pathname.startsWith('/v1/') || isPublicHealthCheck) return;
 
     const token = getBearerToken(request.headers.authorization);
     if (!token) {
@@ -78,9 +80,12 @@ export function buildServer(): FastifyInstance {
         .send(problem(request.id, error.statusCode, error.code, error.title, error.detail));
     }
 
-    const statusCode = 'statusCode' in error && typeof error.statusCode === 'number'
-      && error.statusCode >= 400 && error.statusCode < 500
+    const errorStatusCode = typeof error === 'object' && error !== null && 'statusCode' in error
       ? error.statusCode
+      : undefined;
+    const statusCode = typeof errorStatusCode === 'number'
+      && errorStatusCode >= 400 && errorStatusCode < 500
+      ? errorStatusCode
       : 500;
 
     if (statusCode >= 500) {
@@ -108,14 +113,22 @@ export function buildServer(): FastifyInstance {
   return app;
 }
 
-const port = Number(process.env.PORT ?? 8080);
-const host = process.env.HOST ?? '0.0.0.0';
+export async function startServer(): Promise<void> {
+  const port = Number(process.env.PORT ?? 8080);
+  const host = process.env.HOST ?? '0.0.0.0';
+  const server = buildServer();
 
-const server = buildServer();
-server.listen({ port, host }).catch((error: unknown) => {
-  server.log.error({ code: 'server_start_failed' }, 'SketchTalk API failed to start');
-  process.exitCode = 1;
-  if (process.env.NODE_ENV === 'development') {
-    server.log.debug({ errorType: error instanceof Error ? error.name : 'unknown' }, 'Startup failure detail');
+  try {
+    await server.listen({ port, host });
+  } catch (error: unknown) {
+    server.log.error({ code: 'server_start_failed' }, 'SketchTalk API failed to start');
+    process.exitCode = 1;
+    if (process.env.NODE_ENV === 'development') {
+      server.log.debug({ errorType: error instanceof Error ? error.name : 'unknown' }, 'Startup failure detail');
+    }
   }
-});
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  void startServer();
+}

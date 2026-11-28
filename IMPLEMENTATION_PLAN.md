@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 6.2 adds Firebase Admin ID-token verification to the Fastify API, server-generated request IDs, and safe problem responses. The code is ready for review; local API credentials remain in the developer environment and are not committed. After review, Step 6.3 will configure Firestore access for local development.
+**Current focus:** Step 6.2 adds Firebase Admin ID-token verification to the Fastify API, server-generated request IDs, and safe problem responses. QA follow-up fixes are in place; typecheck, build, and focused Fastify injection checks pass. Valid-token verification still needs Firebase Admin credentials or an Auth Emulator, and the step awaits user review. After review, Step 6.3 will configure Firestore access for local development.
 
 ## MVP feature map
 
@@ -69,6 +69,8 @@ Each step is intended to be small enough to understand and review in one sitting
 - [ ] **6.2 Configure Firebase Admin and token verification.** Verify Firebase ID tokens at the API boundary; add safe error responses and request IDs.
 
 **Step 6.2 behavior and acceptance:** `GET /healthz` and `GET /v1/healthz` remain public. Every other `/v1/*` request requires `Authorization: Bearer <Firebase ID token>`; the API derives the UID only from the verified token. Missing/invalid credentials return a stable `401 application/problem+json`; missing Admin configuration or provider availability returns a safe `503`. All responses include a server-generated request ID, and tokens/provider messages are excluded from responses and logs. Local credentials and emulator settings are documented without committing secrets.
+
+**QA follow-up (November 28, 2026):** Fixed the public-route check so only `GET /v1/healthz` is exempt, and narrowed `unknown` before reading a framework error's `statusCode`. `npm run typecheck` and `npm run build` pass. Fastify injection verified `GET /healthz` → 200, `GET /v1/healthz` → 200, `POST /v1/healthz` without a token → 401, and an unimplemented `/v1/*` request without a token → 401; each returned a server-generated request ID. Valid Firebase token/UID propagation remains unverified because no Admin credentials or Auth Emulator are configured. The app build reports an existing Vite warning for a client chunk above 500 kB.
 - [ ] **6.3 Connect Firestore in local development.** Configure emulator/project selection and keep production credentials out of local files.
 - [ ] **6.4 Add API authorization helpers.** Derive the user UID from the verified token and centralize owner checks.
 - [ ] **7.1 Define shared project types.** Add resource types from the API contract without exposing Firestore document shapes to the browser.

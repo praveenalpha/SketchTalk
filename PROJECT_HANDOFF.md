@@ -58,7 +58,7 @@ See [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Architecture Options](.
 11. Added the signed-in empty dashboard and optional creator-type onboarding (educator, developer, storyteller, other).
 12. QA reported a green typecheck/build for the earlier application state and signed off on the landing/auth/profile/dashboard onboarding work. QA noted that project creation and video generation were still future work.
 13. Selected Fastify for the API foundation (ADR-011). Current API framework is Fastify 5.
-14. Implemented the Firebase Admin ID-token boundary, safe problem responses, request IDs, and API local setup notes. This most recent code step is awaiting user review; no typecheck/build was run after it.
+14. Implemented the Firebase Admin ID-token boundary, safe problem responses, request IDs, and API local setup notes. A QA follow-up narrowed the public health exemption to `GET` only, fixed a TypeScript `unknown` error, and made the server entrypoint import-safe for in-process Fastify checks.
 
 ### Important implementation limits
 
@@ -67,7 +67,8 @@ See [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Architecture Options](.
 - Firebase Admin uses Application Default Credentials. No credential file should be committed. Protected API requests need the correct Firebase project ID and Admin credentials at runtime.
 - The Admin verification call does not check token revocation on every request in this step.
 - Step 6.2 has not been user-reviewed or marked complete in the implementation plan.
-- The current API code has not been run through typecheck/build after implementation. Previous QA results apply to the earlier version only.
+- After the QA follow-up, `npm run typecheck` and `npm run build` both passed. Fastify injection verified public GET health routes and 401 protection for `POST /v1/healthz` and a protected unknown route. The web build has a Vite warning that one minified client chunk exceeds 500 kB.
+- A valid Firebase token and UID propagation remain unverified because this environment has no Firebase Admin credentials or Auth Emulator configured, and no protected product endpoint exists yet. The `tsx watch` dev command could not start in this sandbox because its IPC pipe returned `EPERM`; in-process Fastify injection was available for the focused route checks.
 
 ## 4. Repository map
 
@@ -89,7 +90,7 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Steps 0 and 1 (scaffold and local environment): complete.
 - Public web experience and account flow through creator profile onboarding: complete and previously QA signed off.
 - Step 6.1 (choose Fastify): complete.
-- Step 6.2 (Firebase Admin token verification and API errors): implemented, committed locally, awaiting user review.
+- Step 6.2 (Firebase Admin token verification and API errors): implemented, QA blockers fixed, checks pass, awaiting user review.
 - Step 6.3 (Firestore access for local API development): next, but start it only after the user reviews Step 6.2 per the agreed one-step-at-a-time process.
 - Project APIs and every later workflow feature: planned, not implemented.
 
