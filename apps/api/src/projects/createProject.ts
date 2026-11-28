@@ -82,7 +82,7 @@ function normalizeCreateProject(input: unknown): NormalizedCreateProject {
   }
 
   if (typeof input.targetDurationSeconds !== 'number' || !supportedDurations.has(input.targetDurationSeconds)) {
-    throw validationError('Target duration must be 30, 60, or 90 seconds.');
+    throw validationError(`Target duration must be one of ${projectDurationSeconds.join(', ')} seconds.`);
   }
 
   let title: string;

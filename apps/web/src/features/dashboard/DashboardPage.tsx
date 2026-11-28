@@ -5,7 +5,9 @@ import {
   countTrimmedCodePoints,
   defaultProjectSettings,
   projectDurationOptions,
+  projectVoiceOptions,
   type ProjectDurationSeconds,
+  type ProjectVoiceId,
 } from '@sketchtalk/contracts/briefPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
@@ -61,6 +63,7 @@ export function DashboardPage() {
   const [createTitle, setCreateTitle] = useState('');
   const [createDescription, setCreateDescription] = useState('');
   const [createDuration, setCreateDuration] = useState<ProjectDurationSeconds>(defaultProjectSettings.targetDurationSeconds);
+  const [createVoice, setCreateVoice] = useState<ProjectVoiceId>(defaultProjectSettings.voiceId);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
@@ -161,6 +164,7 @@ export function DashboardPage() {
         ...(createTitle.trim() ? { title: createTitle.trim() } : {}),
         description: createDescription,
         targetDurationSeconds: createDuration,
+        voiceId: createVoice,
       };
       const created = await createProjectRequest(await getIdToken(), input);
       const summary: ProjectSummary = {
@@ -175,6 +179,7 @@ export function DashboardPage() {
       setCreateTitle('');
       setCreateDescription('');
       setCreateDuration(defaultProjectSettings.targetDurationSeconds);
+      setCreateVoice(defaultProjectSettings.voiceId);
       setProjectActionMessage('Your project was created.');
     } catch (error: unknown) {
       setProjectActionError(error instanceof ProjectsApiError
@@ -437,14 +442,18 @@ export function DashboardPage() {
             <p className="dashboard-create-intro">Give your idea a name and a little context. You can refine it later.</p>
             <form onSubmit={(event) => void handleCreateProject(event)}>
               <label htmlFor="new-project-title">Project name <span>(optional)</span></label>
-              <input id="new-project-title" value={createTitle} onChange={(event) => setCreateTitle(event.target.value)} placeholder="e.g. How rainbows form" autoFocus aria-describedby="new-project-title-count" />
+              <input id="new-project-title" value={createTitle} onChange={(event) => setCreateTitle(event.target.value)} placeholder="e.g. How rainbows form" autoFocus disabled={isCreatingProject} aria-describedby="new-project-title-count" />
               <span className={`dashboard-field-count${countTrimmedCodePoints(createTitle) > briefLimits.titleCodePoints ? ' is-over-limit' : ''}`} id="new-project-title-count">{countTrimmedCodePoints(createTitle)}/{briefLimits.titleCodePoints} characters</span>
               <label htmlFor="new-project-description">Describe your idea</label>
-              <textarea id="new-project-description" value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} minLength={1} required rows={6} placeholder="What would you like your video to explain or tell?" aria-describedby="new-project-description-count" />
+              <textarea id="new-project-description" value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} minLength={1} required rows={6} placeholder="What would you like your video to explain or tell?" disabled={isCreatingProject} aria-describedby="new-project-description-count" />
               <span className={`dashboard-field-count${countTrimmedCodePoints(createDescription) > briefLimits.descriptionCodePoints ? ' is-over-limit' : ''}`} id="new-project-description-count">{countTrimmedCodePoints(createDescription)}/{briefLimits.descriptionCodePoints.toLocaleString()} characters</span>
               <label htmlFor="new-project-duration">Video length</label>
-              <select id="new-project-duration" value={createDuration} onChange={(event) => setCreateDuration(Number(event.target.value) as ProjectDurationSeconds)}>
+              <select id="new-project-duration" value={createDuration} onChange={(event) => setCreateDuration(Number(event.target.value) as ProjectDurationSeconds)} disabled={isCreatingProject}>
                 {projectDurationOptions.map((option) => <option key={option.seconds} value={option.seconds}>{option.label}</option>)}
+              </select>
+              <label htmlFor="new-project-voice">Narration voice</label>
+              <select id="new-project-voice" value={createVoice} onChange={(event) => setCreateVoice(event.target.value as ProjectVoiceId)} disabled={isCreatingProject}>
+                {projectVoiceOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
               {projectActionError && <p className="dashboard-alert" role="alert">{projectActionError}</p>}
               <div className="dashboard-create-actions">

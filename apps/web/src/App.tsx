@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { projectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
 import { BrandMark } from './components/Brand';
 import { SignInPage } from './features/auth/SignInPage';
 import { useAuth } from './features/auth/AuthProvider';
@@ -59,6 +60,8 @@ const steps = [
     color: 'step-mint',
   },
 ];
+
+const supportedDurationsCopy = `${projectDurationSeconds.slice(0, -1).join(', ')}, or ${projectDurationSeconds.at(-1)} seconds`;
 
 function FireflyIllustration() {
   return (
@@ -135,7 +138,7 @@ function HomePage() {
               <a className="button button-secondary button-large" href="#how-it-works"><span className="play-icon" aria-hidden="true">▶</span> See how it works</a>
             </div>
             <div className="hero-highlights" aria-label="SketchTalk features">
-              <span><i className="highlight-check">✓</i> 30, 60, or 90 seconds</span>
+              <span><i className="highlight-check">✓</i> {supportedDurationsCopy}</span>
               <span><i className="highlight-spark">✦</i> Editable scene outlines</span>
               <span><i className="highlight-download">↓</i> Downloadable MP4</span>
             </div>

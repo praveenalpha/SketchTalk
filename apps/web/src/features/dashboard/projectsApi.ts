@@ -5,6 +5,7 @@ import type {
   ProjectResource,
   RenameProjectResponse,
 } from '@sketchtalk/contracts';
+import { projectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
 
 export class ProjectsApiError extends Error {}
 
@@ -26,7 +27,7 @@ function isProjectSummary(value: unknown): boolean {
     && typeof project.title === 'string'
     && typeof project.workflowStage === 'string'
     && workflowStages.has(project.workflowStage)
-    && [30, 60, 90].includes(project.targetDurationSeconds as number)
+    && projectDurationSeconds.some((duration) => duration === project.targetDurationSeconds)
     && typeof project.updatedAt === 'string';
 }
 
