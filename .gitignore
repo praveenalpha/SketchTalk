@@ -14,4 +14,5 @@ coverage/
 *.wav
 *.mp3
 *.tmp
+apps/worker/voice-evaluation-output/
 .DS_Store

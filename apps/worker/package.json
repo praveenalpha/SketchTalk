@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "cleanup:deleted-projects": "node dist/cleanupProjectData.js"
+    "cleanup:deleted-projects": "node dist/cleanupProjectData.js",
+    "voice-evaluation": "node --env-file-if-exists=.env.worker.local dist/narration/generateVoiceSamples.js"
   },
   "dependencies": {
     "firebase-admin": "^14.5.1"

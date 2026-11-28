@@ -2,7 +2,7 @@
 
 **Status:** Prepared; listening comparison pending. No provider request has been made from this repository.
 
-Use the same text, speaking style, output format, and target voice locale for each candidate. Compare at least one Indian-English and one American-English voice from each provider under consideration. Record exact provider, model, voice ID, date, generated character count, and quoted usage cost with each sample.
+Use the same text, speaking style, output format, and target voice locale for each candidate. Compare at least one Indian-English and one American-English voice from each provider under consideration. The canonical passages are in `apps/worker/src/narration/voiceSamples.ts`; the text below is copied for convenient listening notes. Record exact provider, model, voice ID, date, generated character count, and quoted usage cost with each sample.
 
 ## Sample passages
 
@@ -46,4 +46,6 @@ Score each from 1 (poor) to 5 (excellent). Listen on the same headphones/device 
 
 ## Current API seam
 
-The worker contains a server-only ElevenLabs adapter that calls its timestamped text-to-speech endpoint. It accepts an injected `fetch` for isolated verification, returns audio bytes plus validated character timing when supplied, and exposes safe error metadata including whether retry could duplicate charges. It is not wired into the generation worker and is not called by the app. Keep the local/mock path as the default until the provider and voice are selected and spending controls are in place.
+The worker contains server-only ElevenLabs and Google Cloud TTS adapters. The ElevenLabs adapter returns validated character timing when supplied; Google Cloud's basic synthesize response does not provide alignment, so the result marks it as unavailable. Both expose safe error metadata including whether retry could duplicate charges. Neither is wired into the generation worker or called by the app. Keep the local/mock path as the default until the provider and voice are selected and spending controls are in place.
+
+The local `voice-evaluation` worker command can generate the selected samples through ElevenLabs or Google Cloud TTS. It requires `--confirm-paid-requests`, writes results outside Git, and leaves a durable uncertainty marker if a provider call's billing result is unclear.
