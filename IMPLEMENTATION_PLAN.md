@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Scaffold and public/auth shell implemented; account dashboard and profile persistence in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, and the empty dashboard are implemented and QA signed off; creator-profile onboarding is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [ ] **Step 1 — Prepare the local development environment.** Install a supported Node.js/npm version, install workspace dependencies, and confirm the web/API shells start. No application behavior is added.
 
-**Current focus:** Google sign-in now ensures the minimal `users/{uid}` Firestore profile, then routes signed-in users to a protected empty dashboard. Sign-out is available there. Publish the owner-only rules from [firestore.rules](./firestore.rules) in Firebase Console and confirm the Firestore database is enabled before the first live profile write. This slice is ready for user review; the related steps 4.3, 4.4, and 8.1 remain unchecked until review. Project CRUD and backend token verification are later steps.
+**Current focus:** Step 5.1 adds an optional educator/developer/storyteller/other preference to the signed-in dashboard. The previous authentication/dashboard slice has QA sign-off. The preference is optional, can be skipped, and can be changed later. The repository rules have been extended to permit only this allowlisted owner profile field; publish the updated rules in Firebase Console before trying to save a choice. Project creation and backend token verification remain later steps.
 
 ## MVP feature map
 
@@ -41,25 +41,27 @@ Each step is intended to be small enough to understand and review in one sitting
 
 - [x] **0.1 Repository scaffold.** Create the web/API/worker/contracts workspaces and minimal entry files.
 - [x] **0.2 Project map and roadmap.** Link the existing product documents and record the incremental implementation order.
-- [ ] **1.1 Local runtime.** Install Node.js 22.12+ and npm 10+; record the chosen version in the repository once available.
-- [ ] **1.2 Install workspace dependencies.** Generate the npm lockfile and confirm dependency installation is repeatable.
-- [ ] **1.3 Start the empty web shell.** Confirm the Vite React shell opens locally; keep the scaffold message only.
-- [ ] **1.4 Start the API shell.** Confirm `GET /healthz` responds locally; keep all product API routes absent.
-- [ ] **2.1 Add design tokens.** Translate the reviewed Stitch palette, type scale, spacing, and responsive breakpoints into CSS variables.
-- [ ] **2.2 Add shared app primitives.** Create only the first small reusable controls needed by the home/auth shell, with keyboard focus and contrast states.
-- [ ] **2.3 Add route skeleton.** Add public, auth, and signed-in route placeholders; verify unknown paths have a clear not-found page.
+- [x] **1.1 Local runtime.** Node.js 26.13.1 and npm 11.20.0 are available; workspace typecheck/build passed in QA.
+- [x] **1.2 Install workspace dependencies.** Workspace lockfile is committed.
+- [x] **1.3 Start the web app.** The Vite React app and public site are implemented and rendered in QA.
+- [x] **1.4 Start the API shell.** The API exposes `GET /healthz`; product routes remain a later step.
+- [x] **2.1 Add design tokens.** The reviewed Stitch palette and type styles are in the web styles.
+- [x] **2.2 Add shared app primitives.** The home/auth shell has reusable brand and control components with focus styles.
+- [x] **2.3 Add route skeleton.** Public, sign-in, privacy, and protected dashboard routes are implemented.
 
 ### Phase 1 — Public site and account access
 
-- [ ] **3.1 Build the public home hero.** Add the SketchTalk headline, illustration area, short value proposition, and primary/secondary actions.
-- [ ] **3.2 Build the “how it works” section.** Explain Describe → Review → Generate in three concise steps.
-- [ ] **3.3 Build sample-video and audience sections.** Show story, coding, and science examples; keep links clearly marked as samples until actual videos are connected.
-- [ ] **3.4 Finish public navigation and footer.** Add sign-in, privacy/terms placeholders, and responsive behavior.
-- [ ] **4.1 Configure Firebase web app for local development.** Add environment validation and document the Firebase project setup without committing credentials.
-- [ ] **4.2 Implement Google sign-in.** Add the Google provider flow and understandable loading/error/cancel states.
-- [ ] **4.3 Implement sign-out.** Add the settings modal and confirm that cancel/stay-signed-in preserves the session.
-- [ ] **4.4 Protect signed-in routes.** Redirect signed-out users to sign-in and return them to their requested destination after authentication.
+- [x] **3.1 Build the public home hero.** Add the SketchTalk headline, illustration area, short value proposition, and primary/secondary actions.
+- [x] **3.2 Build the “how it works” section.** Explain Describe → Review → Generate in three concise steps.
+- [x] **3.3 Build sample-video and audience sections.** Show story, coding, and science examples; keep links clearly marked as samples until actual videos are connected.
+- [x] **3.4 Finish public navigation and footer.** Add sign-in, privacy page, and responsive behavior.
+- [x] **4.1 Configure Firebase web app for local development.** Add environment validation and document the Firebase project setup without committing credentials.
+- [x] **4.2 Implement Google sign-in.** Add the Google provider flow and understandable loading/error/cancel states.
+- [x] **4.3 Implement sign-out.** Add a dashboard sign-out action with loading and error states.
+- [x] **4.4 Protect signed-in routes.** Send signed-out visitors away from `/dashboard` and route authenticated users into the dashboard after profile setup.
 - [ ] **5.1 Add first-run creator profile choice.** Save educator/developer/storyteller/other preference and allow skipping or changing it later.
+
+**Step 5.1 behavior and acceptance:** Show the four optional choices on the dashboard when no preference is saved. Saving persists only `creatorType` and `updatedAt` to the signed-in owner's profile; refresh restores the choice. A saved choice can be changed. “Skip for now” leaves the preference unset and provides a way to choose later. Show a clear retryable error if Firestore rejects the save. The updated owner-only rule accepts only the four listed values and continues rejecting extra profile fields. Firebase Console must receive the updated rule before live saves can work.
 
 ### Phase 2 — API, data, and projects
 
@@ -73,7 +75,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [ ] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.
 - [ ] **7.5 Rename a project.** Add title update with bounds and save feedback.
 - [ ] **7.6 Soft-delete a project.** Hide it from normal lists; defer media cleanup until that workflow exists.
-- [ ] **8.1 Build the dashboard empty state.** Help a new user start the first project.
+- [x] **8.1 Build the dashboard empty state.** Help a new user understand that project creation is the next capability.
 - [ ] **8.2 Connect project list to the dashboard.** Show real project title, status, and last-updated time.
 - [ ] **8.3 Add create/open/rename/delete dashboard actions.** Wire each control to the project API and show success/error states.
 

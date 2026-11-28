@@ -76,6 +76,7 @@ One small application profile/preferences record. Firebase Authentication remain
 | `preferredVoiceId` | string | No | Optional UI default; must be from server-side allowlist. |
 | `preferredLanguage` | string | Yes | MVP default `en`. |
 | `accountState` | string enum | Yes | `active`, `deletion_requested`, `deleted`. |
+| `creatorType` | string enum | No | Optional onboarding preference: `educator`, `developer`, `storyteller`, or `other`. Missing means skipped/not chosen. The owner may change it later. |
 | `deletionRequestedAt` | Timestamp/null | No | Used only if account deletion is implemented. |
 
 Do not duplicate display name or email unless the UI needs a stable profile snapshot. Avoid storing Google access tokens or OAuth credentials.

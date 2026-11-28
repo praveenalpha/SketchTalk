@@ -9,10 +9,11 @@ import {
 } from 'firebase/auth';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getFirebaseAuth, getFirebaseWebSetup } from '../../lib/firebase';
-import { ensureUserProfile } from './userProfile';
+import { ensureUserProfile, updateCreatorType, type CreatorType } from './userProfile';
 
 type AuthContextValue = {
   user: User | null;
+  creatorType: CreatorType | null;
   isLoading: boolean;
   isSigningIn: boolean;
   isConfigured: boolean;
@@ -20,6 +21,7 @@ type AuthContextValue = {
   profileError: string | null;
   signInWithGoogle: () => Promise<void>;
   retryProfile: () => Promise<void>;
+  saveCreatorType: (creatorType: CreatorType) => Promise<void>;
   signOut: () => Promise<void>;
   clearSignInError: () => void;
 };
@@ -60,6 +62,7 @@ function shouldUseRedirect(): boolean {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [creatorType, setCreatorType] = useState<CreatorType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
@@ -76,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (nextUser) setIsLoading(true);
       setUser(nextUser);
+      if (!nextUser) setCreatorType(null);
       setProfileError(null);
       if (!nextUser) {
         setIsLoading(false);
@@ -83,7 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       try {
-        await ensureUserProfile(nextUser.uid);
+        const savedCreatorType = await ensureUserProfile(nextUser.uid);
+        setCreatorType(savedCreatorType);
       } catch {
         setProfileError('We could not prepare your saved profile. Check that Cloud Firestore is enabled and its security rules are published, then try again.');
       } finally {
@@ -91,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }, () => {
       setUser(null);
+      setCreatorType(null);
       setProfileError('We could not restore your sign-in session. Please sign in again.');
       setIsLoading(false);
     });
@@ -133,12 +139,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
     setProfileError(null);
     try {
-      await ensureUserProfile(user.uid);
+      const savedCreatorType = await ensureUserProfile(user.uid);
+      setCreatorType(savedCreatorType);
     } catch {
       setProfileError('We could not save your profile yet. Check that Cloud Firestore is enabled and its security rules are published, then try again.');
     } finally {
       setIsLoading(false);
     }
+  }, [user]);
+
+  const saveCreatorType = useCallback(async (nextCreatorType: CreatorType) => {
+    if (!user) throw new Error('You must be signed in to save this preference.');
+    await updateCreatorType(user.uid, nextCreatorType);
+    setCreatorType(nextCreatorType);
   }, [user]);
 
   const signOut = useCallback(async () => {
@@ -152,6 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      creatorType,
       isLoading,
       isSigningIn,
       isConfigured,
@@ -159,10 +173,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profileError,
       signInWithGoogle,
       retryProfile,
+      saveCreatorType,
       signOut,
       clearSignInError: () => setSignInError(null),
     }),
-    [user, isLoading, isSigningIn, isConfigured, signInError, profileError, signInWithGoogle, retryProfile, signOut],
+    [user, creatorType, isLoading, isSigningIn, isConfigured, signInError, profileError, signInWithGoogle, retryProfile, saveCreatorType, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

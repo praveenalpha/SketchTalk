@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
+import { creatorTypes, type CreatorType } from '../auth/userProfile';
 import './dashboard.css';
 
+const creatorTypeDetails: Record<CreatorType, { label: string; description: string; icon: string }> = {
+  educator: { label: 'Educator', description: 'Lessons and learning', icon: '✦' },
+  developer: { label: 'Developer', description: 'Code and concepts', icon: '</>' },
+  storyteller: { label: 'Storyteller', description: 'Stories and characters', icon: '♡' },
+  other: { label: 'Something else', description: 'A little bit of everything', icon: '✧' },
+};
+
 export function DashboardPage() {
-  const { user, isLoading, profileError, retryProfile, signOut } = useAuth();
+  const { user, creatorType, isLoading, profileError, retryProfile, saveCreatorType, signOut } = useAuth();
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [creatorTypeError, setCreatorTypeError] = useState<string | null>(null);
+  const [isSavingCreatorType, setIsSavingCreatorType] = useState(false);
+  const [isEditingCreatorType, setIsEditingCreatorType] = useState(false);
+  const [creatorTypeSkipped, setCreatorTypeSkipped] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const displayName = user?.displayName || 'Creator';
   const firstName = displayName.split(' ')[0];
@@ -27,6 +39,20 @@ export function DashboardPage() {
     } catch {
       setSignOutError('We could not sign you out. Please try again.');
       setIsSigningOut(false);
+    }
+  };
+
+  const handleCreatorType = async (nextCreatorType: CreatorType) => {
+    setIsSavingCreatorType(true);
+    setCreatorTypeError(null);
+    try {
+      await saveCreatorType(nextCreatorType);
+      setIsEditingCreatorType(false);
+      setCreatorTypeSkipped(false);
+    } catch {
+      setCreatorTypeError('We could not save that choice. Please try again.');
+    } finally {
+      setIsSavingCreatorType(false);
     }
   };
 
@@ -58,6 +84,48 @@ export function DashboardPage() {
         </div>
 
         {signOutError && <p className="dashboard-alert" role="alert">{signOutError}</p>}
+
+        {!profileError && (creatorType && !isEditingCreatorType ? (
+          <section className="creator-profile-summary" aria-label="Creator profile">
+            <span className="creator-profile-spark" aria-hidden="true">✦</span>
+            <span>You create as <strong>{creatorTypeDetails[creatorType].label}</strong></span>
+            <button type="button" onClick={() => { setIsEditingCreatorType(true); setCreatorTypeError(null); }}>Change</button>
+          </section>
+        ) : (!creatorTypeSkipped || isEditingCreatorType) ? (
+          <section className="creator-profile-card" aria-labelledby="creator-profile-title">
+            <div className="creator-profile-heading">
+              <p className="dashboard-eyebrow"><span aria-hidden="true">✦</span> MAKE IT YOURS</p>
+              <h2 id="creator-profile-title">What do you make with SketchTalk?</h2>
+              <p>Choose what fits best. You can change this anytime.</p>
+            </div>
+            <div className="creator-profile-options">
+              {creatorTypes.map((type) => (
+                <button
+                  className="creator-profile-option"
+                  key={type}
+                  type="button"
+                  onClick={() => void handleCreatorType(type)}
+                  disabled={isSavingCreatorType}
+                  aria-label={`${creatorTypeDetails[type].label}: ${creatorTypeDetails[type].description}`}
+                >
+                  <span className="creator-option-icon" aria-hidden="true">{creatorTypeDetails[type].icon}</span>
+                  <span><strong>{creatorTypeDetails[type].label}</strong><small>{creatorTypeDetails[type].description}</small></span>
+                </button>
+              ))}
+            </div>
+            {isSavingCreatorType && <p className="creator-profile-status" role="status">Saving your choice…</p>}
+            {creatorTypeError && <p className="dashboard-alert" role="alert">{creatorTypeError}</p>}
+            <button className="creator-profile-skip" type="button" onClick={() => { setCreatorTypeSkipped(true); setIsEditingCreatorType(false); }} disabled={isSavingCreatorType}>
+              {creatorType ? 'Cancel' : 'Skip for now'}
+            </button>
+          </section>
+        ) : (
+          <section className="creator-profile-summary" aria-label="Creator profile">
+            <span className="creator-profile-spark" aria-hidden="true">✦</span>
+            <span>Make SketchTalk feel more like you.</span>
+            <button type="button" onClick={() => { setCreatorTypeSkipped(false); setCreatorTypeError(null); }}>Choose a creator type</button>
+          </section>
+        ))}
 
         {profileError ? (
           <section className="dashboard-profile-error" aria-labelledby="profile-error-title">

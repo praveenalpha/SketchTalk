@@ -10,9 +10,16 @@ service cloud.firestore {
       function hasProfileFields() {
         return request.resource.data.keys().hasAll([
           'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
-        ]) && request.resource.data.keys().hasOnly([
-          'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
-        ]);
+        ]) && (
+          request.resource.data.keys().hasOnly([
+            'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
+          ]) || (
+            request.resource.data.keys().hasOnly([
+              'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState', 'creatorType'
+            ])
+            && request.resource.data.creatorType in ['educator', 'developer', 'storyteller', 'other']
+          )
+        );
       }
 
       allow read: if isOwner();
