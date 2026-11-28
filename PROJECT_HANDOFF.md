@@ -96,14 +96,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 6.4 (API authorization helpers): implemented and accepted by the user; shared helpers return verified identity and enforce generic 404 owner mismatch behavior.
 - Step 7.1 (shared project types): user accepted after QA sign-off; public project/brief/list request and response types are in `packages/contracts`.
 - Step 7.2 (create project): accepted by the user; `POST /v1/projects` creates owner-scoped project and brief records atomically.
-- Step 7.3 (list projects): implemented locally; review `apps/api/src/projects/listProjects.ts` and the index definition before proceeding.
-- Project creation (`POST /v1/projects`): implemented in Step 7.2 and accepted by the user. Project listing is implemented locally in Step 7.3 and awaiting review; loading, rename/delete, brief review, plan editing, and video generation remain planned.
+- Step 7.3 (list projects): QA passed and accepted by the user; pagination, owner scope, errors, ordering, build/typecheck, and index manifest were verified. Emulator test data was removed.
+- Step 7.4 (load project): implemented locally; review `apps/api/src/projects/getProject.ts` and the `GET /v1/projects/{projectId}` contract before proceeding.
+- Project creation (`POST /v1/projects`): implemented in Step 7.2 and accepted by the user. Project listing passed QA in Step 7.3. Project detail retrieval is implemented locally in Step 7.4; rename/delete, brief review, plan editing, and video generation remain planned.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `f4f99f6` (`feat(contracts): define shared project API types`). Local changes include the Step 7.2 project creation commit and the current Step 7.3 listing work; these need to be pushed after review.
+The latest observed `origin/main` is `84d85b4` (`feat(api): add reusable authorization helpers`). Local `main` is three commits ahead with Steps 7.1–7.3; current Step 7.4 work is uncommitted and will add another checkpoint after review.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -112,7 +113,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the Step 7.2 and 7.3 commits after they are reviewed and pushed. Do not reset or force-push.
+Verify the remote branch contains the Steps 7.2–7.4 commits after review and push. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -121,14 +122,14 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 1. Sign in to the ChatGPT Business account/workspace in the desktop app.
 2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
-4. Confirm the checked-out branch and latest commit. If cloning before pending local commits are pushed, the remote will not include project creation/list endpoints.
+4. Confirm the checked-out branch and latest commit. If cloning before pending local commits are pushed, the remote will not include project creation/list/detail endpoints.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Review Step 7.3 project listing and continue one numbered feature at a time. The next planned step is 7.4, loading a project.
+6. Review Step 7.4 project detail retrieval and continue one numbered feature at a time. The next planned step is 7.5, renaming a project.
 
 ## 8. Immediate next actions
 
-1. Review `GET /v1/projects` in `apps/api/src/projects/listProjects.ts` and the owner-scoped Firestore index.
-2. Verify pagination and user scoping against the Firestore emulator when QA review is requested.
-3. After Step 7.3 review, implement project detail retrieval as Step 7.4.
-4. Push the pending Step 7.2 and 7.3 commits after GitHub authentication is available.
+1. Review `GET /v1/projects/{projectId}` in `apps/api/src/projects/getProject.ts`.
+2. Verify owner scoping, deleted/missing behavior, and brief-version mapping against the Firestore emulator during QA.
+3. After Step 7.4 review, implement project rename as Step 7.5.
+4. Push the pending Steps 7.2–7.4 commits after GitHub authentication is available.
 

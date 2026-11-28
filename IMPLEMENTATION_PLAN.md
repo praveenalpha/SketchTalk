@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, and project creation are complete; project listing is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, and project listing are complete; project detail retrieval is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 7.3 adds the owner-scoped project list endpoint with bounded, cursor-based pagination and a stable ordering. Steps 6.2–6.4 and 7.1–7.2 have been accepted. The emulator ignores composite-index enforcement; the index definition is included for deployment to Firestore.
+**Current focus:** Step 7.4 adds owner-checked project detail retrieval and loads the exact current brief version referenced by the project. Steps 6.2–6.4 and 7.1–7.3 have been accepted. No project rename/delete endpoints exist yet.
 
 ## MVP feature map
 
@@ -85,10 +85,14 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **7.2 Create a project.** Implement one authenticated create-project endpoint and its persistence path.
 
 **Step 7.2 behavior and acceptance:** `POST /v1/projects` requires the verified Firebase user, validates a trimmed description (1–10,000 Unicode code points), required duration (30/60/90), optional bounded/control-free title, and allowlisted language/voice/visual settings. Defaults are English, Indian-English Neural2-A, and `diagram-v1`. It generates an opaque project ID and brief-version ID, writes the owner-scoped project plus revision-1 brief atomically, and returns the API `ProjectResource` view without Firestore-only fields. Missing auth returns 401; invalid request returns 422; unsupported settings return 422; Firestore failure returns a safe 503. No list/read/update/delete endpoint is added in this step.
-- [ ] **7.3 List the current user’s projects.** Return only owner-scoped summaries with stable status and timestamps.
+- [x] **7.3 List the current user’s projects.** Return only owner-scoped summaries with stable status and timestamps.
 
 **Step 7.3 behavior and acceptance:** `GET /v1/projects` requires the verified user and queries only `users/{uid}/projects` where `isDeleted == false`. Results order by `updatedAt` descending, then document ID ascending. `limit` defaults to 20 and is bounded to 1–50. An opaque cursor contains the exact last-seen timestamp and project ID; each page reads one extra result to determine `nextCursor`. Malformed/repeated parameters return 422; data access failures return a safe 503. A composite index for soft-delete filtering and stable ordering is included. No other project endpoints are added.
+
+**Step 7.3 QA sign-off (November 29, 2026):** Pass. QA verified authentication, owner-only/non-deleted results, summary-only fields, page sizes 20/50, 51-record cursor pagination with no duplicates/gaps, stable ID tie-breaking for equal timestamps, terminal `nextCursor: null`, and 422 errors for invalid/repeated pagination values and malformed cursors. Typecheck, build, `git diff --check`, and Firestore index JSON parsing passed. Emulator test data was removed. The web bundle warning above 500 KB remains. Deploy the composite index before production use.
 - [ ] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.
+
+**Step 7.4 behavior and acceptance:** `GET /v1/projects/{projectId}` loads only beneath the verified user's path, confirms the stored owner UID, and loads the exact brief version referenced by the project. It returns the `ProjectResource` API view only, excluding Firestore-only fields. Missing, deleted, and non-owned projects return the same 404. Invalid stored pointers/records return a safe internal error; Firestore read failures return a safe 503. No project mutation is added by this step.
 - [ ] **7.5 Rename a project.** Add title update with bounds and save feedback.
 - [ ] **7.6 Soft-delete a project.** Hide it from normal lists; defer media cleanup until that workflow exists.
 - [x] **8.1 Build the dashboard empty state.** Help a new user understand that project creation is the next capability.

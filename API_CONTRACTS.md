@@ -254,6 +254,8 @@ Returns a Project resource with `brief.versionId` and `brief.revision` set to `1
 
 Returns the project summary and current brief, plus IDs and summaries for the latest review, plan, and generation where available.
 
+Returns `404 not_found` for a missing, deleted, or non-owned project. The lookup is scoped under the verified user's collection, and the current brief version is loaded through the project's stored version pointer.
+
 **Response — `200 OK`**
 
 ```json
