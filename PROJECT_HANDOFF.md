@@ -7,11 +7,11 @@
 
 ## Latest continuation checkpoint — November 29, 2026
 
-- Current implementation focus: Phase 4, Step 11.1 — versioned declarative scene visuals.
-- Added shared scene schema v1 with `title_card`, `concept_map`, `process_flow`, and `array_search`; strict parsing and bounds are in `packages/contracts/scenePolicy.js` and `.d.ts`.
-- Updated API/database contracts and the implementation roadmap alongside the code. No renderer, plan API, or mock generator is included in Step 11.1.
-- Typecheck/build and scene-parser boundary QA have not been run. Keep Step 11.1 open until QA and user review; do not proceed to Step 11.2 before that review.
-- The previous code-review fixes are committed as `4250345`; Step 11.1 is committed as `14e089e`. Check `git status` and `git log` before continuing; this local branch is one commit ahead of `origin/main` until pushed.
+- The user requested the complete Phase 4 batch (Steps 11.1–11.9). This batch adds the versioned plan/scene schema, deterministic mock story/coding planners, plan API and persistence, editor/reordering/versioned saves, hash-bound approval, and an independently gated Gemini planner.
+- Shared policy and types live in `packages/contracts/scenePolicy.*` and `planPolicy.*`. API routes live in `apps/api/src/plans/planRoutes.ts`; plan editing UI is in `apps/web/src/features/dashboard/ProjectPage.tsx`.
+- The local mock is the default. Live Gemini planning is disabled unless `PLAN_GENERATION_PROVIDER=gemini`, `GEMINI_API_KEY`, and `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true` are configured. Quotas are five successful plans and 20 attempts per user/day.
+- Phase 4 typecheck/build, schema boundary checks, mock emulator API flow, and fake-provider concurrency/quota flow passed. Browser editor interaction is still open because browser use is disabled in Work settings. No live provider call was sent. Keep Steps 11.1–11.9 unchecked pending user review.
+- Prior code review fixes are committed as `4250345`; prior scene schema checkpoint `a9ef2fe` is included in current history. Check `git status` and `git log` for the Phase 4 batch commit before continuing.
 - Earlier review-flow combined QA and browser checks remain open. The cleanup worker needs scheduling, and generated media needs an object-storage cleanup adapter before production use.
 
 This file is the portable continuity record. The product documents linked below remain the detailed source of truth for requirements, architecture, database shape, and API behavior. Do not put passwords, OAuth secrets, service-account JSON, or other credentials in this document or the repository.

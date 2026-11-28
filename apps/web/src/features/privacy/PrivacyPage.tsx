@@ -13,9 +13,9 @@ export function PrivacyPage() {
         <p className="privacy-eyebrow"><span aria-hidden="true">✦</span> SketchTalk privacy</p>
         <h1>Your account stays yours.</h1>
         <p className="privacy-intro">
-          This preview explains the information used by the current SketchTalk sign-in experience. It is not yet the full privacy policy for a public video-generation service.
+            This preview describes the current project and plan workflow. It is not the complete privacy policy for a public video-generation service.
         </p>
-        <p className="privacy-updated">Last updated November 28, 2026</p>
+        <p className="privacy-updated">Last updated November 29, 2026</p>
 
         <section aria-labelledby="privacy-auth-title">
           <h2 id="privacy-auth-title">Signing in</h2>
@@ -34,14 +34,14 @@ export function PrivacyPage() {
         <section aria-labelledby="privacy-current-title">
           <h2 id="privacy-current-title">What this preview does</h2>
           <p>
-            The current preview provides the public landing page, Google sign-in, and an empty creator dashboard. Project saving, AI review, video generation, and video storage are not available yet, so this version does not accept or process a video prompt.
+            Signed-in users can save project descriptions, advisory reviews, narration scripts, and scene plans. Project data is stored in the owner's Firestore records. Deleting a project hides it immediately and schedules permanent cleanup after 30 days.
           </p>
         </section>
 
         <section aria-labelledby="privacy-services-title">
           <h2 id="privacy-services-title">Services used</h2>
           <p>
-            Google and Firebase process sign-in information under their own privacy terms. SketchTalk does not currently connect an AI, narration, analytics, or video-rendering service.
+            Google and Firebase process sign-in information under their own privacy terms. The local mock review and planner do not send prompts to an external AI service. If the operator enables live Gemini mode, the project description and selected duration are sent for review; plan generation can send the description, target duration, and optional advisory review summary. Live provider mode is separately configured and disabled by default. Video rendering and narration services are not connected yet.
           </p>
           <ul>
             <li><a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google Privacy Policy</a></li>
@@ -52,7 +52,7 @@ export function PrivacyPage() {
         <section aria-labelledby="privacy-next-title">
           <h2 id="privacy-next-title">Before public launch</h2>
           <p>
-            We will update this notice before enabling project persistence or sending prompts to AI, voice, or video providers. The final policy will explain those providers, retention, deletion, and how to contact SketchTalk about privacy requests.
+            Before public launch, this notice must be expanded with the operator's contact details, deployed providers, applicable legal terms, and final retention behavior. Generated audio/video and downloads are not available in this phase.
           </p>
         </section>
 

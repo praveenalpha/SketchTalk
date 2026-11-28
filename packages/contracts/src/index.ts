@@ -39,10 +39,29 @@ export {
   sceneVisualLimits,
   sceneVisualTypes,
 } from '../scenePolicy.js';
+export {
+  estimateNarrationDurationSeconds,
+  parsePlanDraft,
+  parsePlanResource,
+  PlanSchemaError,
+} from '../planPolicy.js';
+export type {
+  ApprovePlanRequest,
+  CreatePlanRequest,
+  CreatePlanResponse,
+  ParsedPlanDraft,
+  PlanDraftInput,
+  PlanResource,
+  SavePlanRevisionResponse,
+  SavePlanRevisionRequest,
+  ApprovePlanResponse,
+  PlanStatus,
+} from '../planPolicy.js';
 export type {
   ArraySearchVisual,
   ConceptMapVisual,
   ProcessFlowVisual,
+  PlanScene,
   SceneVisual,
   SceneVisualType,
   TitleCardVisual,

@@ -159,6 +159,7 @@ export function registerCreateProjectRoute(app: FastifyInstance): void {
           workflowStage: 'draft',
           latestReviewId: null,
           latestPlanId: null,
+          latestPlanVersion: 0,
           approvedPlanId: null,
           currentGenerationId: null,
           isDeleted: false,

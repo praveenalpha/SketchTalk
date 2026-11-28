@@ -16,7 +16,7 @@ SketchTalk turns a written idea into a short narrated animated video. This repos
 
 ## Current status
 
-The public website, Google sign-in, protected dashboard, Firebase profile persistence, and creator-profile onboarding are implemented. Fastify has been selected for the API; Firebase Admin ID-token verification and safe problem responses have been implemented and are awaiting review. Project CRUD, AI review, script/scene approval, video generation, and video downloads are still planned work. See the [implementation plan](./IMPLEMENTATION_PLAN.md) for the exact step and [project handoff](./PROJECT_HANDOFF.md) for the full history and account-transfer notes.
+The public website, Google sign-in, protected dashboard, Firebase profile persistence, project CRUD, brief editing/review, and Phase 4 script/scene plan drafting, editing, versioning, and approval are implemented. The local mock planner is the default; live Gemini planning is separately gated and disabled unless configured. Phase 4 typecheck, build, schema, emulator API, and fake-provider quota/concurrency checks passed; browser editor interaction remains unverified because browser access is disabled in Work settings. Video rendering, narration, and downloads remain future phases. See the [implementation plan](./IMPLEMENTATION_PLAN.md) and [project handoff](./PROJECT_HANDOFF.md) for current status.
 
 ## Local prerequisites
 

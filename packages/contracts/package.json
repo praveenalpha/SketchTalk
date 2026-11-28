@@ -16,6 +16,10 @@
     "./scenePolicy": {
       "types": "./scenePolicy.d.ts",
       "import": "./scenePolicy.js"
+    },
+    "./planPolicy": {
+      "types": "./planPolicy.d.ts",
+      "import": "./planPolicy.js"
     }
   }
 }

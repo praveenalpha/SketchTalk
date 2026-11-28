@@ -1,16 +1,16 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, dashboard, project CRUD/listing, brief editing/versioning/restoration, advisory-review workflow, and gated Gemini adapter are implemented; reported review findings have been addressed; Step 11.1 scene schema is implemented and awaiting review/QA
-**Plan style:** One small, reviewable step at a time  
+**Status:** Public site, authentication, project/brief/review workflows, and Phase 4 script/scene plan workflow are implemented; Phase 4 awaits QA
+**Plan style:** Small numbered steps; an explicitly requested phase batch may implement its full step range together
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
 ## How we will work
 
-1. We work on exactly one numbered step at a time.
-2. Before a step, we agree on its behavior and acceptance checks. Any new open decision is recorded here instead of silently guessed.
-3. We implement only that step, then review the files and result together.
-4. We mark a step complete only after you have reviewed it. The next step stays untouched until then.
-5. Provider integrations and real video generation come after a small local end-to-end path and a separate render/TTS feasibility decision.
+1. Work one numbered step at a time unless you explicitly ask for a full phase batch.
+2. Agree on behavior and acceptance checks; record open decisions instead of silently guessing.
+3. Keep code, API contracts, database design, and handoff documentation in sync.
+4. Mark a step complete only after implementation QA and your review.
+5. Video rendering and TTS remain separate from plan-provider work and require the later feasibility decisions.
 
 Each step is intended to be small enough to understand and review in one sitting. The checkboxes track implementation progress, not tests. No product feature is marked complete by the scaffold alone.
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 11.1 defines the first versioned declarative scene schema. Four safe diagram visuals are now available as shared contract types and runtime validation. It awaits typecheck/build, schema boundary QA, and your review before Step 11.2. Review-flow QA and browser checks from earlier steps remain open. Project cleanup retains data for 30 days; object-storage cleanup requires an adapter before generated media is used.
+**Current focus:** Phase 4 (Steps 11.1–11.9) is implemented as a connected scene schema → mock/live plan draft → edit/reorder/version → approval flow. Typecheck, build, schema boundary checks, mock emulator API flow, and fake-provider quota/concurrency checks pass. Browser interaction remains open because browser use is disabled in Work settings. Steps stay unchecked until your review. Earlier review-flow QA also remains open. Project cleanup retains data for 30 days; object-storage cleanup requires an adapter before generated media is used.
 
 ## MVP feature map
 
@@ -167,9 +167,27 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 
 - [ ] **11.1 Define the versioned scene schema.** Choose the first small allowlist of declarative animated-diagram scene types.
 
-**Step 11.1 behavior and implementation:** Added version 1 of the renderer-independent scene visual schema in `packages/contracts/scenePolicy.js` with TypeScript declarations. It supports `title_card`, `concept_map`, `process_flow`, and `array_search`, with strict unknown-field rejection, normalized bounded text, node/link/index validation, and immutable allowlists/limits. The schema accepts only structured primitive data; it does not accept executable markup, raw SVG, code, or arbitrary URLs. API and database docs now show the exact supported fields and limits. No renderer or plan endpoint is part of this step.
+**Step 11.1 behavior and implementation:** Added version 1 of the renderer-independent scene visual schema in `packages/contracts/scenePolicy.js` with TypeScript declarations. It supports `title_card`, `concept_map`, `process_flow`, and `array_search`, with strict unknown-field rejection, normalized bounded text, node/link/index validation, and frozen allowlists/limits. The schema accepts only structured primitive data; it does not accept executable markup, raw SVG, code, or arbitrary URLs. API and database docs publish the supported fields and limits.
 
-**Step 11.1 status:** Implementation is present. Typecheck/build and parser boundary QA have not yet been run; step remains open for QA and user review. The four-type allowlist is a deliberate initial design choice and can be revised before the mock planner consumes it.
+**Steps 11.1–11.9 behavior and implementation:** Plan policy validates normalized script text, up to 12 ordered scenes, scene IDs, bounded narration/captions, safe visual payloads, and total duration against the selected 30/60/90-second target. Narration duration is estimated at 130 words per minute. A deterministic local mock supplies story, binary-search, and generic explainer drafts. The authenticated API creates/caches drafts, loads current or historical plans, saves optimistic-concurrency-checked revisions with new IDs/hashes, and approves only the current saved plan hash. The project page restores the current plan, edits script and scene fields, reorders scenes using keyboard-accessible controls, reports duration estimates, saves new versions, and requires separate explicit approval. Gemini planning is gated independently from Gemini review by `PLAN_GENERATION_PROVIDER`, the server key, and separate paid-service acknowledgement; it is limited to five successful calls and 20 attempts per user/day, has a 4,000-token output cap, no search grounding, strict schema parsing, and content-free cost usage events. No live provider call was sent.
+
+**Phase 4 QA status (November 29, 2026):** Pass for workspace typecheck/build, scene/plan schema boundary checks, and local emulator API flow covering project creation, mock draft, plan read, reordered revision, stale-version conflict, exact-hash approval, approved project state, and cache reuse. A fake local provider check passed per-brief duplicate suppression, live quota reservation/settlement, and fail-before-provider daily cap; no live Gemini request was sent. Browser editor interaction could not be run because local browser use is disabled in Work settings. Steps 11.1–11.9 remain unchecked pending your review. Rendering remains unimplemented and is in Phase 5/6 feasibility work.
+
+**Step 11.2 implementation:** Added `LocalMockPlanGenerator`, selected by default with no network or paid calls. It returns deterministic six-scene drafts for the Two Little Sparks/firefly story, binary search, and generic educational descriptions. Each scene uses only the versioned visual allowlist.
+
+**Step 11.3 implementation:** Added authenticated `POST /v1/projects/{projectId}/plans`. It accepts the current brief version and optional current review context, can return a cached latest plan, validates provider output, saves a content hash and schema version, advances the current plan pointer atomically, and reports stale completion without making it current.
+
+**Step 11.4 implementation:** Added a narration editor and a server-derived estimate at 130 words per minute, displayed alongside the selected target video duration. The estimate is guidance, not a render guarantee.
+
+**Step 11.5 implementation:** Added scene cards for narration, caption, duration, and visual cues. Editors expose the applicable schema fields for title cards, concept maps, process flows, and array searches; server validation remains authoritative.
+
+**Step 11.6 implementation:** Added labeled move-up/move-down buttons for every scene, with disabled boundary states. Reordering changes contiguous order values and is persisted by saving a plan revision.
+
+**Step 11.7 implementation:** Added `POST /plans/{planId}/revisions` with required `expectedVersion`. Each save creates a new plan ID/version and recalculated hash, marks the prior plan superseded, and clears stale approval/current-generation pointers. Old plan content remains in history.
+
+**Step 11.8 implementation:** Added explicit hash-bound approval. The API verifies the current plan, brief version, draft status, and submitted content hash in one transaction before setting the plan approved and moving the project stage.
+
+**Step 11.9 implementation:** Added an independently gated Gemini plan adapter with structured output, no grounding, timeout, strict shared parser, per-brief in-flight reservation, five-success/20-attempt daily caps, and content-free token/cost usage events. `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true` is separate from the review acknowledgement; live provider use remains disabled by default.
 - [ ] **11.2 Add a mock plan generator.** Return a sample narration and ordered scenes for the love-story and coding examples.
 - [ ] **11.3 Add plan-draft API operation.** Validate duration, scene count, field lengths, and allowed visual types before saving.
 - [ ] **11.4 Build the script editor.** Let the user edit narration and see a readable estimated duration.

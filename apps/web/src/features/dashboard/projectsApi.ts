@@ -3,12 +3,14 @@ import type {
   DeleteProjectResponse,
   ListProjectsResponse,
   ProjectResource,
+  PlanResource,
   RenameProjectResponse,
   UpdateBriefRequest,
 } from '@sketchtalk/contracts';
 import { projectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
 import { parseReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import type { ReviewDisposition, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
+import { parsePlanResource } from '@sketchtalk/contracts/planPolicy';
 
 export class ProjectsApiError extends Error {}
 
@@ -230,4 +232,69 @@ export function updateReviewDisposition(
     'PATCH',
     { disposition },
   );
+}
+
+export interface PlanResponse { plan: PlanResource; cached: boolean; isCurrent: boolean }
+
+function parsePlanEnvelope(value: unknown, hasCached: boolean): PlanResponse {
+  if (typeof value !== 'object' || value === null || !('plan' in value) || !('isCurrent' in value)
+    || typeof value.isCurrent !== 'boolean'
+    || (hasCached && (!('cached' in value) || typeof value.cached !== 'boolean'))) {
+    throw new ProjectsApiError('The plan service returned an unreadable response.');
+  }
+  try {
+    return {
+      plan: parsePlanResource(value.plan),
+      isCurrent: value.isCurrent,
+      cached: hasCached && 'cached' in value && value.cached === true,
+    };
+  } catch {
+    throw new ProjectsApiError('The plan service returned an unreadable response.');
+  }
+}
+
+export async function createPlan(
+  idToken: string,
+  projectId: string,
+  input: { briefVersionId: string; reviewId?: string; force?: boolean },
+): Promise<PlanResponse> {
+  const result = await requestProjectApi<unknown>(idToken, `/projects/${encodeURIComponent(projectId)}/plans`, 'POST', input);
+  return parsePlanEnvelope(result, true);
+}
+
+export async function getPlan(idToken: string, projectId: string, planId: string): Promise<PlanResponse> {
+  const result = await requestProjectApi<unknown>(idToken, `/projects/${encodeURIComponent(projectId)}/plans/${encodeURIComponent(planId)}`);
+  return parsePlanEnvelope(result, false);
+}
+
+export async function savePlanRevision(
+  idToken: string,
+  projectId: string,
+  planId: string,
+  input: { expectedVersion: number; scriptText: string; scenes: PlanResource['scenes'] },
+): Promise<PlanResponse> {
+  const result = await requestProjectApi<unknown>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/plans/${encodeURIComponent(planId)}/revisions`,
+    'POST',
+    input,
+  );
+  return parsePlanEnvelope(result, false);
+}
+
+export async function approvePlan(
+  idToken: string,
+  projectId: string,
+  planId: string,
+  contentHash: string,
+): Promise<PlanResource> {
+  const result = await requestProjectApi<unknown>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/plans/${encodeURIComponent(planId)}/approve`,
+    'POST',
+    { contentHash },
+  );
+  if (typeof result !== 'object' || result === null || !('plan' in result)) throw new ProjectsApiError('The plan service returned an unreadable response.');
+  try { return parsePlanResource(result.plan); }
+  catch { throw new ProjectsApiError('The plan service returned an unreadable response.'); }
 }

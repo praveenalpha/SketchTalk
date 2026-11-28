@@ -12,6 +12,10 @@ export declare const sceneVisualLimits: Readonly<{
   flowStepCount: 6;
   arrayItemCount: 12;
   pointerCount: 3;
+  sceneCount: 12;
+  sceneNarrationCodePoints: 1600;
+  captionCodePoints: 300;
+  scriptCodePoints: 12000;
 }>;
 
 export interface TitleCardVisual {
@@ -45,5 +49,15 @@ export interface ArraySearchVisual {
 
 export type SceneVisual = TitleCardVisual | ConceptMapVisual | ProcessFlowVisual | ArraySearchVisual;
 
+export interface PlanScene {
+  sceneId: string;
+  order: number;
+  durationSeconds: number;
+  narrationText: string;
+  captionText: string;
+  visual: SceneVisual;
+}
+
 export declare class SceneSchemaError extends Error {}
 export declare function parseSceneVisual(input: unknown): SceneVisual;
+export declare function parseScene(input: unknown): PlanScene;

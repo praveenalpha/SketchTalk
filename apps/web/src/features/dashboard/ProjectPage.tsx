@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
+import type { PlanResource } from '@sketchtalk/contracts/planPolicy';
+import type { PlanScene, SceneVisual } from '@sketchtalk/contracts/scenePolicy';
+import { estimateNarrationDurationSeconds } from '@sketchtalk/contracts/planPolicy';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { createReview, getProject, getReview, ProjectsApiError, updateBrief, updateReviewDisposition } from './projectsApi';
+import { approvePlan, createPlan, createReview, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, updateBrief, updateReviewDisposition } from './projectsApi';
 import './dashboard.css';
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
@@ -46,6 +49,13 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
   const [updatingFindingId, setUpdatingFindingId] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanResource | null>(null);
+  const [scriptDraft, setScriptDraft] = useState('');
+  const [sceneDrafts, setSceneDrafts] = useState<PlanScene[]>([]);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+  const [isSavingPlan, setIsSavingPlan] = useState(false);
+  const [isApprovingPlan, setIsApprovingPlan] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -66,18 +76,38 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     }
   }, [projectId, user]);
 
+  const restorePlan = useCallback(async (loadedProject: ProjectResource, signal?: AbortSignal) => {
+    setPlan(null);
+    setScriptDraft('');
+    setSceneDrafts([]);
+    setPlanError(null);
+    if (!user || !loadedProject.latestPlanId) return;
+    try {
+      const response = await getPlan(await user.getIdToken(), projectId, loadedProject.latestPlanId);
+      if (signal?.aborted) return;
+      if (!response.isCurrent || response.plan.briefVersionId !== loadedProject.brief.versionId) return;
+      setPlan(response.plan);
+      setScriptDraft(response.plan.scriptText);
+      setSceneDrafts(response.plan.scenes);
+    } catch (cause: unknown) {
+      if (!signal?.aborted) setPlanError(cause instanceof ProjectsApiError ? cause.message : 'The saved plan could not be loaded.');
+    }
+  }, [projectId, user]);
+
   useEffect(() => {
     document.title = 'Project — SketchTalk';
     const controller = new AbortController();
     setIsLoading(true);
     setError(null);
     setProject(null);
+    setPlan(null);
     setIsEditing(false);
     setSaveMessage(null);
     void load(controller.signal)
       .then(async (loadedProject) => {
         setProject(loadedProject);
         await restoreReview(loadedProject, controller.signal);
+        await restorePlan(loadedProject, controller.signal);
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -90,7 +120,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       controller.abort();
       document.title = 'SketchTalk — Turn ideas into animated stories';
     };
-  }, [load, restoreReview]);
+  }, [load, restoreReview, restorePlan]);
 
   const handleRetry = async () => {
     setIsLoading(true);
@@ -99,6 +129,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       const loadedProject = await load();
       setProject(loadedProject);
       await restoreReview(loadedProject);
+      await restorePlan(loadedProject);
     } catch (cause: unknown) {
       setError(cause instanceof ProjectsApiError ? cause.message : 'We could not load this project. Please try again.');
     } finally {
@@ -150,7 +181,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   };
 
   const beginEditing = () => {
-    if (!project || isReviewing) return;
+    if (!project || isReviewing || isGeneratingPlan || isSavingPlan || isApprovingPlan || planHasChanges) return;
     setDescription(project.brief.description);
     setDuration(project.brief.targetDurationSeconds);
     setVoiceId(project.brief.voiceId);
@@ -181,6 +212,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       setProject(saved);
       setReview(null);
       setReviewError(null);
+      setPlan(null);
+      setScriptDraft('');
+      setSceneDrafts([]);
       setIsEditing(false);
       setSaveMessage('Your brief is saved as a new version.');
     } catch (cause: unknown) {
@@ -188,6 +222,87 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const planHasChanges = plan !== null && (
+    scriptDraft !== plan.scriptText || JSON.stringify(sceneDrafts) !== JSON.stringify(plan.scenes)
+  );
+
+  const generatePlan = async () => {
+    if (!user || !project || isGeneratingPlan || isSavingPlan) return;
+    setIsGeneratingPlan(true);
+    setPlanError(null);
+    try {
+      const response = await createPlan(await user.getIdToken(), projectId, {
+        briefVersionId: project.brief.versionId,
+        ...(review?.briefVersionId === project.brief.versionId ? { reviewId: review.id } : {}),
+        force: plan !== null,
+      });
+      if (!response.isCurrent || response.plan.briefVersionId !== project.brief.versionId) {
+        const current = await load();
+        setProject(current);
+        await restorePlan(current);
+        setPlanError('The brief changed while the plan was being created. Reload the project and try again.');
+        return;
+      }
+      setPlan(response.plan);
+      setScriptDraft(response.plan.scriptText);
+      setSceneDrafts(response.plan.scenes);
+      setProject(await load());
+    } catch (cause: unknown) {
+      setPlanError(cause instanceof ProjectsApiError ? cause.message : 'We could not create a plan. Please try again.');
+    } finally {
+      setIsGeneratingPlan(false);
+    }
+  };
+
+  const savePlan = async () => {
+    if (!user || !plan || !planHasChanges || isSavingPlan) return;
+    setIsSavingPlan(true);
+    setPlanError(null);
+    try {
+      const response = await savePlanRevision(await user.getIdToken(), projectId, plan.id, {
+        expectedVersion: plan.version,
+        scriptText: scriptDraft,
+        scenes: sceneDrafts,
+      });
+      setPlan(response.plan);
+      setScriptDraft(response.plan.scriptText);
+      setSceneDrafts(response.plan.scenes);
+      setProject(await load());
+    } catch (cause: unknown) {
+      setPlanError(cause instanceof ProjectsApiError ? cause.message : 'We could not save the plan. Please try again.');
+    } finally {
+      setIsSavingPlan(false);
+    }
+  };
+
+  const approveCurrentPlan = async () => {
+    if (!user || !plan || planHasChanges || plan.status !== 'draft' || isApprovingPlan) return;
+    setIsApprovingPlan(true);
+    setPlanError(null);
+    try {
+      setPlan(await approvePlan(await user.getIdToken(), projectId, plan.id, plan.contentHash));
+      setProject(await load());
+    } catch (cause: unknown) {
+      setPlanError(cause instanceof ProjectsApiError ? cause.message : 'We could not approve this plan. Please try again.');
+    } finally {
+      setIsApprovingPlan(false);
+    }
+  };
+
+  const updateScene = (sceneId: string, transform: (scene: PlanScene) => PlanScene) => {
+    setSceneDrafts((current) => current.map((scene) => scene.sceneId === sceneId ? transform(scene) : scene));
+  };
+
+  const moveScene = (index: number, direction: -1 | 1) => {
+    setSceneDrafts((current) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= current.length) return current;
+      const reordered = [...current];
+      [reordered[index], reordered[nextIndex]] = [reordered[nextIndex]!, reordered[index]!];
+      return reordered.map((scene, sceneIndex) => ({ ...scene, order: sceneIndex + 1 }));
+    });
   };
 
   return (
@@ -213,7 +328,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             </div>
             <section className="project-brief-panel" aria-labelledby="project-brief-title">
               <div className="project-brief-heading"><div><span className="dashboard-coming-soon">YOUR DESCRIPTION</span><h2 id="project-brief-title">The idea behind this video</h2></div>
-                {!isEditing && <button className="project-edit-button" type="button" onClick={beginEditing} disabled={isReviewing}>Edit brief</button>}
+                {!isEditing && <button className="project-edit-button" type="button" onClick={beginEditing} disabled={isReviewing || isGeneratingPlan || isSavingPlan || isApprovingPlan || planHasChanges}>Edit brief</button>}
               </div>
               {isEditing ? (
                 <form className="project-brief-form" onSubmit={(event) => void saveBrief(event)}>
@@ -276,7 +391,88 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </div>
               )}
             </section>
-            <p className="project-next-step"><span aria-hidden="true">✧</span> Scene planning will be available in the next creation step.</p>
+            <section className="project-plan-panel" aria-labelledby="project-plan-title">
+              <div className="project-plan-heading">
+                <div><span className="dashboard-coming-soon">SCRIPT & SCENES</span><h2 id="project-plan-title">Shape the story before it moves</h2></div>
+                <button className="dashboard-primary-action" type="button" onClick={() => void generatePlan()} disabled={isGeneratingPlan || isSavingPlan || isEditing || isReviewing || planHasChanges}>
+                  {isGeneratingPlan ? 'Creating draft…' : plan ? 'Create a new draft' : 'Create script & scenes'}
+                </button>
+              </div>
+              <p className="project-plan-intro">Start with a draft based on your saved description{review ? ' and advisory review' : ''}. Edit the narration and each scene, then approve the exact saved version. Generated plans are drafts; nothing is rendered into a video yet.</p>
+              {planError && <p className="project-review-error" role="alert">{planError}</p>}
+              {isGeneratingPlan && <p className="project-review-loading" role="status">Planning a narration and scene outline…</p>}
+              {!plan && !isGeneratingPlan && <p className="project-plan-empty">Your script and scene outline will appear here. You can edit every scene before approval.</p>}
+              {plan && plan.briefVersionId === project.brief.versionId && (
+                <div className="project-plan-editor">
+                  <div className="project-plan-status-row"><span>Plan version {plan.version}</span><span className={plan.status === 'approved' ? 'plan-approved' : 'plan-draft'}>{plan.status === 'approved' ? 'Approved' : 'Draft'}</span></div>
+                  <label htmlFor="plan-script">Narration script</label>
+                  <textarea id="plan-script" value={scriptDraft} onChange={(event) => setScriptDraft(event.target.value)} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} />
+                  <p className="project-plan-estimate">Estimated narration: about {estimateNarrationDurationSeconds(scriptDraft)} seconds at 130 words per minute. Target video: {project.brief.targetDurationSeconds} seconds. Timing estimate is a guide.</p>
+                  <h3>Scene outline</h3>
+                  <p className="project-plan-estimate">Scene durations should total about {project.brief.targetDurationSeconds} seconds.</p>
+                  <ol className="project-scene-list">
+                    {sceneDrafts.map((scene, index) => (
+                      <li className="project-scene-card" key={scene.sceneId}>
+                        <div className="project-scene-card-heading"><h4>Scene {index + 1}</h4><div className="project-scene-order-actions" aria-label={`Reorder scene ${index + 1}`}>
+                          <button type="button" onClick={() => moveScene(index, -1)} disabled={index === 0 || plan.status !== 'draft' || isSavingPlan} aria-label={`Move scene ${index + 1} up`}>↑</button>
+                          <button type="button" onClick={() => moveScene(index, 1)} disabled={index === sceneDrafts.length - 1 || plan.status !== 'draft' || isSavingPlan} aria-label={`Move scene ${index + 1} down`}>↓</button>
+                        </div></div>
+                        <label htmlFor={`scene-duration-${scene.sceneId}`}>Scene length (seconds)</label>
+                        <input id={`scene-duration-${scene.sceneId}`} type="number" min={1} max={90} value={scene.durationSeconds} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => ({ ...current, durationSeconds: Number(event.target.value) }))} />
+                        <label htmlFor={`scene-narration-${scene.sceneId}`}>Narration for this scene</label>
+                        <textarea id={`scene-narration-${scene.sceneId}`} value={scene.narrationText} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => ({ ...current, narrationText: event.target.value }))} />
+                        <label htmlFor={`scene-caption-${scene.sceneId}`}>On-screen caption</label>
+                        <input id={`scene-caption-${scene.sceneId}`} value={scene.captionText} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => ({ ...current, captionText: event.target.value }))} />
+                        <label htmlFor={`scene-visual-title-${scene.sceneId}`}>Visual cue title</label>
+                        <input id={`scene-visual-title-${scene.sceneId}`} value={scene.visual.title} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => ({ ...current, visual: { ...current.visual, title: event.target.value } as SceneVisual }))} />
+                        {scene.visual.type === 'title_card' && <>
+                          <label htmlFor={`scene-subtitle-${scene.sceneId}`}>Subtitle</label>
+                          <input id={`scene-subtitle-${scene.sceneId}`} value={scene.visual.subtitle ?? ''} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'title_card' ? ({ ...current, visual: { ...current.visual, subtitle: event.target.value } }) : current)} />
+                        </>}
+                        {scene.visual.type === 'concept_map' && <>
+                          <label htmlFor={`scene-nodes-${scene.sceneId}`}>Diagram node labels (one per line)</label>
+                          <textarea id={`scene-nodes-${scene.sceneId}`} value={scene.visual.nodes.map((node) => node.label).join('\n')} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => {
+                            const labels = event.target.value.split('\n');
+                            updateScene(scene.sceneId, (current) => current.visual.type === 'concept_map' ? ({ ...current, visual: { ...current.visual, nodes: current.visual.nodes.map((node, nodeIndex) => ({ ...node, label: labels[nodeIndex] ?? node.label })) } }) : current);
+                          }} />
+                          <p className="project-plan-estimate">Connections: {scene.visual.connections.map((connection) => `${connection.from} → ${connection.to}${connection.label ? ` (${connection.label})` : ''}`).join(' · ')}</p>
+                        </>}
+                        {scene.visual.type === 'process_flow' && <>
+                          <label htmlFor={`scene-steps-${scene.sceneId}`}>Flow steps (one per line)</label>
+                          <textarea id={`scene-steps-${scene.sceneId}`} value={scene.visual.steps.join('\n')} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => {
+                            const steps = event.target.value.split('\n');
+                            updateScene(scene.sceneId, (current) => current.visual.type === 'process_flow' ? ({ ...current, visual: { ...current.visual, steps, activeStepIndex: Math.min(current.visual.activeStepIndex, steps.length - 1) } }) : current);
+                          }} />
+                          <label htmlFor={`scene-active-step-${scene.sceneId}`}>Highlighted step</label>
+                          <input id={`scene-active-step-${scene.sceneId}`} type="number" min={0} max={scene.visual.steps.length - 1} value={scene.visual.activeStepIndex} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'process_flow' ? ({ ...current, visual: { ...current.visual, activeStepIndex: Number(event.target.value) } }) : current)} />
+                        </>}
+                        {scene.visual.type === 'array_search' && <>
+                          <label htmlFor={`scene-array-items-${scene.sceneId}`}>Array values (one per line)</label>
+                          <textarea id={`scene-array-items-${scene.sceneId}`} value={scene.visual.items.join('\n')} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => {
+                            const items = event.target.value.split('\n');
+                            updateScene(scene.sceneId, (current) => current.visual.type === 'array_search' ? ({ ...current, visual: { ...current.visual, items } }) : current);
+                          }} />
+                          <label htmlFor={`scene-highlight-${scene.sceneId}`}>Highlighted positions (comma-separated, starting at 0)</label>
+                          <input id={`scene-highlight-${scene.sceneId}`} value={scene.visual.highlightIndexes.join(', ')} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => {
+                            const indexes = event.target.value.split(',').map((value) => value.trim()).filter(Boolean).map(Number);
+                            updateScene(scene.sceneId, (current) => current.visual.type === 'array_search' ? ({ ...current, visual: { ...current.visual, highlightIndexes: indexes } }) : current);
+                          }} />
+                          <p className="project-plan-estimate">Pointers: {scene.visual.pointers.map((pointer) => `${pointer.label} at ${pointer.index}`).join(' · ') || 'None'}</p>
+                        </>}
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="project-plan-total">Total scene time: {sceneDrafts.reduce((sum, scene) => sum + scene.durationSeconds, 0)} seconds</p>
+                  <div className="project-plan-actions">
+                    <button className="project-edit-button" type="button" onClick={() => { setScriptDraft(plan.scriptText); setSceneDrafts(plan.scenes); setPlanError(null); }} disabled={!planHasChanges || isSavingPlan || plan.status !== 'draft'}>Discard edits</button>
+                    <button className="dashboard-primary-action" type="button" onClick={() => void savePlan()} disabled={!planHasChanges || isSavingPlan || plan.status !== 'draft'}>{isSavingPlan ? 'Saving version…' : 'Save new plan version'}</button>
+                    <button className="project-edit-button" type="button" onClick={() => void approveCurrentPlan()} disabled={plan.status !== 'draft' || planHasChanges || isApprovingPlan || isSavingPlan}>{isApprovingPlan ? 'Approving…' : 'Approve this version'}</button>
+                  </div>
+                  {planHasChanges && <p className="project-plan-estimate" role="status">Save your changes as a new plan version before approving. Approval always applies to a saved version.</p>}
+                </div>
+              )}
+            </section>
+            <p className="project-next-step"><span aria-hidden="true">✧</span> Video rendering will become available after script and scene approval.</p>
           </>
         )}
       </main>

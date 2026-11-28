@@ -19,7 +19,7 @@ Build a web application that saves each user's written brief and editable video 
 | Project and job records | Cloud Firestore | Selected for MVP; one owner-scoped document model |
 | Backend API | Node.js + TypeScript on Google Cloud Run | Proposed; verify provider SDK support and deployment workflow |
 | AI brief review | Gemini 2.5 Flash-Lite Developer API on paid service, server only | Selected for MVP; local deterministic mock remains default until explicitly enabled |
-| AI plan generation | Gemini API behind `PlanGenerator` | Candidate; evaluate separately before implementation |
+| AI plan generation | `PlanGenerator` with deterministic local mock default and Gemini 2.5 Flash-Lite opt-in | Implemented behind independent paid-service acknowledgement and daily quotas; live calls remain disabled by default |
 | Narration | Google Cloud Text-to-Speech Neural2, English India and US voices | Candidate; select after listening to generated audio and confirming terms |
 | Async work dispatch | Cloud Tasks calling a private Cloud Run generation worker | Proposed; use bounded retries and idempotency |
 | Scene animation and MP4 render | Versioned scene JSON → Motion Canvas or SVG/Canvas renderer → FFmpeg | Renderer remains a spike decision |
@@ -296,6 +296,7 @@ Do not record user content in routine logs. For support debugging, provide an ex
 | ADR-010 | 720p, 16:9, 24 fps; initial artifact retention 30 days | Proposed | Matches the sample and constrains render/storage cost; confirm during MVP implementation |
 | ADR-011 | Use Fastify 5 for the HTTP API | Selected | Static JSON Schemas cover request validation and response serialization; lifecycle hooks and generated request IDs fit the API's authentication and error-handling needs |
 | ADR-012 | Use Gemini 2.5 Flash-Lite for live brief review | Selected | Low-cost structured text review; paid service avoids product improvement use of submitted prompts, and server-side caps constrain spend |
+| ADR-013 | Use local mock by default and gated Gemini for live plan drafts | Selected for MVP | Allows end-to-end plan UI without provider cost; live generation is schema-validated, quota-limited, and separately acknowledged |
 
 ### ADR-011 — Fastify for the HTTP API
 
@@ -315,7 +316,15 @@ Do not record user content in routine logs. For support debugging, provide an ex
 
 The application limit is per user, not a hard project-wide dollar cap. Configure Google Cloud budget alerts for the billing project; Google notes budget alerts notify but do not automatically cap spend.
 
-**Alternatives considered:** Keep the local deterministic rules only (no external data transfer, but shallow feedback); use a larger Gemini Flash model (higher token cost); or choose a different hosted model after quality/cost benchmarks. Plan generation remains a separate decision. See [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+**Alternatives considered:** Keep the local deterministic rules only (no external data transfer, but shallow feedback); use a larger Gemini Flash model (higher token cost); or choose a different hosted model after quality/cost benchmarks. See [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+
+### ADR-013 — Gated live plan generation
+
+**Decision:** Keep a deterministic local plan generator as the default and make Gemini 2.5 Flash-Lite the live provider behind a replaceable `PlanGenerator`. Live mode requires `PLAN_GENERATION_PROVIDER=gemini`, a server-side `GEMINI_API_KEY`, and a separate `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true` acknowledgement.
+
+**Guardrails:** Validate every result against scene schema v1 and plan policy before persistence. Do not enable search grounding. Cap output at 4,000 tokens, allow at most five successful calls and 20 total attempts per user per UTC day, reserve quota before a provider call, prevent concurrent same-brief calls, and record token counts/estimated cost without storing prompt text in usage events. A live request sends the brief description, target duration, and optional advisory review summary. Live mode remains disabled by default.
+
+**Consequences:** The live plan provider is a separate paid path from brief review; enabling one does not enable the other. A successful draft may still need user correction and approval. The selected renderer remains unchosen, and plans are not video artifacts. Cost and data terms must be rechecked before deployment.
 
 ## 14. Open decisions for review
 

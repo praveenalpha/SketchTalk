@@ -16,6 +16,10 @@ export const sceneVisualLimits = Object.freeze({
   flowStepCount: 6,
   arrayItemCount: 12,
   pointerCount: 3,
+  sceneCount: 12,
+  sceneNarrationCodePoints: 1600,
+  captionCodePoints: 300,
+  scriptCodePoints: 12_000,
 });
 
 export class SceneSchemaError extends Error {
@@ -161,4 +165,18 @@ export function parseSceneVisual(input) {
   if (input.type === 'concept_map') return parseConceptMap(input);
   if (input.type === 'process_flow') return parseProcessFlow(input);
   return parseArraySearch(input);
+}
+
+/** Validate one ordered scene record; scene durations are whole seconds. */
+export function parseScene(input) {
+  if (!isRecord(input) || !hasOnlyKeys(input, new Set([
+    'sceneId', 'order', 'durationSeconds', 'narrationText', 'captionText', 'visual',
+  ]))) throw new SceneSchemaError('Scene contains an unsupported field.');
+  const sceneId = id(input.sceneId, 'sceneId');
+  const order = integer(input.order, 'order', 1, sceneVisualLimits.sceneCount);
+  const durationSeconds = integer(input.durationSeconds, 'durationSeconds', 1, 90);
+  const narrationText = text(input.narrationText, 'narrationText', sceneVisualLimits.sceneNarrationCodePoints);
+  const captionText = text(input.captionText, 'captionText', sceneVisualLimits.captionCodePoints);
+  const visual = parseSceneVisual(input.visual);
+  return { sceneId, order, durationSeconds, narrationText, captionText, visual };
 }

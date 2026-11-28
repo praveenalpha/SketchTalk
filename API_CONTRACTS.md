@@ -246,7 +246,7 @@ Creates a project and its first immutable brief version in one database transact
 
 `title` may be omitted; the server derives a short title from the first sentence (up to 10 words/80 characters). `language`, `voiceId`, and `visualStyleId` may use server defaults if omitted: `en`, `en-IN-Neural2-A`, and `diagram-v1`. The alternate supported voice ID is `en-US-Neural2-A`. Voice IDs are provisional until the narration feasibility step. `description` is required and trimmed; it must contain 1–10,000 Unicode code points. Duration is required and must be `30`, `60`, or `90`. Unknown request fields are rejected. A successful create writes the project and brief revision 1 atomically under the UID from the verified token.
 
-**Response — `201 Created`**
+**Response — `201 Created`** for a new plan; `200 OK` when returning the current cached plan.
 
 Returns a Project resource with `brief.versionId` and `brief.revision` set to `1`.
 
@@ -464,7 +464,7 @@ Returns `{ "review": <Review resource>, "isCurrent": true|false }`. `isCurrent` 
 
 #### `POST /v1/projects/{projectId}/plans`
 
-Creates a narration script and ordered scene-outline draft from the specified current brief version. A review ID may be included as model context. This call is synchronous in v1; the API creates a plan record and returns it when generation completes.
+Creates a narration script and ordered scene-outline draft from the specified current brief version. A review ID may be included as advisory context. The local mock is the default provider. This call is synchronous in v1; the API validates the result against scene schema v1 before storing it.
 
 **Request**
 
@@ -478,7 +478,9 @@ Creates a narration script and ordered scene-outline draft from the specified cu
 
 **Response — `201 Created`**
 
-Returns a Plan resource with `status: "draft"`, `contentHash`, duration estimate, and scenes. `force: true` requests a new AI draft instead of returning a reusable draft for the same brief/review/schema.
+Returns `{ "plan": <Plan resource>, "cached": boolean, "isCurrent": boolean }`. `force: true` requests a new draft instead of returning the latest draft for the same current brief. Concurrent live generation requests for one brief return `409 plan_in_progress`. Live mode is opt-in through `PLAN_GENERATION_PROVIDER=gemini`, `GEMINI_API_KEY`, and `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true`; it caps successful calls at 5 per user per UTC day and total attempts at 20. Live prompts are limited to the brief, target duration, and optional review summary; search grounding is disabled; output is capped at 4,000 tokens and parsed against the shared scene/plan schemas. Token use and estimated cost are saved in a content-free usage event. No live provider request is made unless these server settings are explicitly enabled.
+
+The plan resource includes its ID/version, source brief and optional review IDs, `draft`/`approved`/`superseded` status, narration script, server-derived duration estimate, ordered scenes, scene schema version, server-generated content hash, timestamps, and provider/model identifiers. Provider identifiers do not expose credentials.
 
 ### 5.12 Get plan
 
@@ -486,7 +488,7 @@ Returns a Plan resource with `status: "draft"`, `contentHash`, duration estimate
 
 **Response — `200 OK`**
 
-Returns the Plan resource. Returns `404` if it does not belong to the authenticated user/project.
+Returns `{ "plan": <Plan resource>, "isCurrent": boolean }`. Returns `404` if the plan does not belong to the authenticated user/project.
 
 ### 5.13 Save plan edits as a new version
 
@@ -499,12 +501,12 @@ Creates a new plan version from user edits. The original remains available in hi
 ```json
 {
   "scriptText": "Binary search checks the middle item, then keeps only the half that could contain the target.",
-  "estimatedDurationSeconds": 56,
+  "expectedVersion": 1,
   "scenes": [
     {
       "sceneId": "scene-01",
       "order": 1,
-      "durationSeconds": 8,
+      "durationSeconds": 60,
       "narrationText": "Start with a sorted list and the target value.",
       "captionText": "A sorted list and a target",
       "visual": {
@@ -512,7 +514,7 @@ Creates a new plan version from user edits. The original remains available in hi
         "title": "Find the target",
         "items": ["4", "9", "13", "21", "28"],
         "highlightIndexes": [],
-        "pointers": []
+        "pointers": [{ "index": 2, "label": "middle" }]
       }
     }
   ]
@@ -521,7 +523,9 @@ Creates a new plan version from user edits. The original remains available in hi
 
 **Response — `201 Created`**
 
-Returns the new Plan resource with incremented `version`, a new `id` and `contentHash`, and `status: "draft"`. Approval does not carry over.
+Returns `{ "plan": <new Plan resource>, "isCurrent": true }` with incremented `version`, a new `id` and `contentHash`, and `status: "draft"`. Approval does not carry over.
+
+`expectedVersion` is required and must equal the current plan version. Stale edits return `409 stale_plan`. The API recalculates narration duration and content hash; client values cannot override either.
 
 ### 5.14 Approve plan
 
@@ -537,12 +541,11 @@ Approves the exact current plan content hash. The request includes the hash show
 
 **Response — `200 OK`**
 
+The plan is marked `approved` and the project stage becomes `approved`. Approval applies only to the exact current plan/hash; changes require a new plan version and new approval.
+
 ```json
 {
-  "projectId": "prj_7gQ2...",
-  "planId": "pln_P9...",
-  "contentHash": "sha256:...",
-  "status": "approved",
+  "plan": { "id": "pln_P9...", "version": 1, "status": "approved", "contentHash": "sha256:..." },
   "approvedAt": "2026-11-28T10:40:00Z"
 }
 ```
@@ -652,7 +655,8 @@ Returns `404` if the resource is not owned by the caller; `409 artifact_not_read
 - `voiceId` and `visualStyleId`: must match server-side allowlists; unknown values return `422 unsupported_option`.
 - MVP voice allowlist: `en-IN-Neural2-A` (Indian English) and `en-US-Neural2-A` (US English), provisional pending TTS feasibility; default `en-IN-Neural2-A`.
 - MVP visual style allowlist: `diagram-v1` (animated diagrams); this is the default.
-- Scene count: proposed maximum 12. Scene IDs unique within plan; order contiguous; duration positive and bounded; sum must be close to target duration.
+- Plan script: 1–12,000 Unicode code points; narration per scene 1–1,600; caption per scene 1–300; visual title 1–80, subtitle 1–160, diagram labels 1–48.
+- Scene count: 1–12. Scene IDs are unique within a plan; order is contiguous from 1; scene durations are whole seconds from 1–90 and total within the greater of 3 seconds or 15% of the target duration.
 - Visual payload: schema version and discriminated `type` must be allowlisted. Enforce payload size, node/item count, string length, and safe numeric ranges.
 - `contentHash`: computed by server from canonicalized plan content/settings; server ignores a client-computed hash except when checking approval/version staleness.
 - Do not silently truncate user text, narration, scenes, or captions.
@@ -685,6 +689,10 @@ Error envelope:
 | `404` | `not_found` | Missing resource or resource not owned by caller. |
 | `409` | `plan_not_approved` | Generation requested before approval. |
 | `409` | `plan_hash_mismatch` | Approval/generation uses stale plan content. |
+| `409` | `stale_plan` | Plan edit targets an older plan revision or stale brief. |
+| `409` | `plan_in_progress` | A live plan request is already running for this brief version. |
+| `409` | `plan_reservation_lost` | The live plan generation reservation expired or changed before it could be settled. |
+| `409` | `plan_not_draft` | Only a saved draft can be approved. |
 | `409` | `stale_brief` | Review request targets a saved version that is no longer current. |
 | `409` | `review_in_progress` | A provider review is already running for the requested brief version. |
 | `409` | `generation_in_progress` | A conflicting generation is already active. |
@@ -696,10 +704,14 @@ Error envelope:
 | `429` | `quota_exceeded` | Per-user generation or provider budget limit reached. |
 | `429` | `review_daily_limit` | Live Gemini successful reviews plus in-flight reservations reached the per-user UTC daily cap. |
 | `429` | `review_daily_attempt_limit` | Repeated live review attempts reached the per-user daily retry cap. |
+| `429` | `plan_daily_limit` | Successful live plan generations plus reservations reached the per-user UTC daily cap. |
+| `429` | `plan_daily_attempt_limit` | Live plan generation attempts reached the per-user UTC daily cap. |
 | `429` | `rate_limited` | Request rate exceeded; include `Retry-After`. |
 | `502` | `provider_failed` | AI/TTS provider returned a non-retryable failure. |
+| `502` | `plan_output_invalid` | Provider output did not match the saved plan and scene schema. |
 | `503` | `provider_unavailable` | Provider temporarily unavailable; retry may be allowed. |
 | `503` | `review_provider_unavailable` | Review provider is unavailable or not configured. |
+| `503` | `plan_provider_unavailable` | Plan provider is unavailable or not configured. |
 | `504` | `provider_timeout` | Synchronous review/plan call exceeded deadline. |
 | `500` | `internal_error` | Unexpected error; expose only a safe message and request ID. |
 

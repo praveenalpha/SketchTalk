@@ -35,10 +35,12 @@ users/{uid}
     plans/{planId}
     generations/{generationId}
     idempotencyKeys/{keyHash}
+    planRequests/{briefVersionId}
     usageEvents/{usageEventId}
   monthlyUsage/{yyyyMM}
   reviewDailyUsage/{yyyy-MM-dd}
   projectDeletionJobs/{projectId}
+  planDailyUsage/{yyyy-MM-dd}
 ```
 
 Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
@@ -101,6 +103,7 @@ Current project summary used by the dashboard and project editor. The current br
 | `workflowStage` | string enum | Yes | Dashboard projection; see state rules below. |
 | `latestReviewId` | string/null | No | Must refer to a review of `currentBriefVersionId`. |
 | `latestPlanId` | string/null | No | Latest plan draft. |
+| `latestPlanVersion` | number | Yes | Monotonic plan version counter; starts at `0` and increments for every created plan or saved revision. |
 | `approvedPlanId` | string/null | No | Set only after explicit approval of a plan content hash. |
 | `currentGenerationId` | string/null | No | Most recent generation, if any. |
 | `isDeleted` | boolean | Yes | Soft-delete marker; excluded from dashboard. |
@@ -133,6 +136,17 @@ Durable owner-scoped work item created atomically with soft-delete. It remains a
 | `completedAt` | Timestamp/null | Yes | Set only after recursive Firestore deletion succeeds. |
 | `lastErrorCode` | string/null | Yes | Safe code such as `cleanup_failed` or `media_cleanup_not_configured`; never provider details. |
 | `updatedAt` | Timestamp | Yes | Updated on claim, retry, and completion. |
+
+### `users/{uid}/planDailyUsage/{yyyy-MM-dd}`
+
+Per-user UTC-day controls for live plan generation. Mock plan generation makes no external request and does not consume these limits.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `successes` | number | Yes | Maximum 5 successful live plans per UTC day. |
+| `inFlight` | number | Yes | Transactional reservations included in the success ceiling. |
+| `attempts` | number | Yes | Maximum 20 provider attempts per UTC day, including failures. |
+| `updatedAt` | Timestamp | Yes | Server update time; expire after the operational window. |
 
 Suggested values: `draft`, `reviewing`, `needs_review`, `plan_ready`, `approved`, `generating`, `ready`, `failed`, `deleted`.
 
@@ -195,15 +209,32 @@ One plan version containing narration and a constrained scene outline. Every mea
 | `status` | string enum | Yes | `draft`, `approved`, `superseded`. |
 | `scriptText` | string | Yes | Full narration. |
 | `estimatedDurationSeconds` | number | Yes | Estimate from script words and target. |
-| `scenes` | array of maps | Yes | Ordered and bounded; proposed max 12 scenes. |
+| `scenes` | array of maps | Yes | 1–12 ordered scenes; narration/caption/visual fields are bounded by the shared plan policy. |
 | `sceneSchemaVersion` | number | Yes | Renderer input schema version. |
 | `contentHash` | string | Yes | Hash of script + scenes + renderer settings. |
-| `modelProvider` | string/null | No | Null for user-created plans. |
+| `modelProvider` | string/null | No | `local-mock` or `google-gemini` for generated drafts; null for user-authored revisions. |
 | `modelId` | string/null | No | Model used to draft this version, if any. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `createdBy` | string | Yes | Owner UID. |
 | `approvedAt` | Timestamp/null | No | Set only for exact hash approved by user. |
 | `approvedBy` | string/null | No | Must equal project owner. |
+
+The service stores `promptVersion` and `approvedBy` as operational fields in addition to the public Plan resource fields. Plan content hashes use canonical `[briefVersionId, sceneSchemaVersion, visualStyleId, scriptText, scenes]` data and are recalculated by the API for every generated draft and user-authored revision. Changing the current plan clears `approvedPlanId` and `currentGenerationId` but preserves older plan and generation records for history.
+
+### `projects/{projectId}/planRequests/{briefVersionId}`
+
+Live-provider in-flight reservation keyed by the brief version. A transaction prevents concurrent duplicate paid calls for the same brief. The reservation has a short lease and only application-controlled status/error codes; it does not store brief text or provider responses.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `status` | enum | Yes | `running`, `completed`, or `failed`. |
+| `requestId` | string | Yes | Random reservation identifier used to settle only the active request. |
+| `briefVersionId` | string | Yes | Exact version being planned. |
+| `leaseUntil` | Timestamp | Yes | A stale request can be retried after expiry. |
+| `startedAt` | Timestamp | Yes | Server timestamp. |
+| `updatedAt` | Timestamp | Yes | Server timestamp. |
+| `planId` | string/null | On success | Resulting plan identifier. |
+| `safeErrorCode` | string/null | On failure | Application-controlled failure code. |
 
 Suggested scene map:
 

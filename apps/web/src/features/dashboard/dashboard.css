@@ -182,6 +182,34 @@
 .creator-profile-summary strong { color: var(--violet); }
 .creator-profile-summary button { margin-left: auto; padding: 7px 10px; border: 0; border-radius: 999px; color: var(--violet); background: #efe9ff; cursor: pointer; font-size: 11px; font-weight: 700; }
 .creator-profile-summary button:hover { background: #e5dcff; }
+.project-plan-panel { margin-top: 22px; padding: clamp(22px, 5vw, 34px); border: 1px solid #e5e1d5; border-radius: 24px; background: linear-gradient(145deg, #fff 0%, #fbfff7 100%); box-shadow: 0 16px 44px rgba(55, 68, 38, .05); }
+.project-plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.project-plan-heading h2 { margin: 9px 0 0; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 26px; font-weight: 400; }
+.project-plan-intro, .project-plan-empty, .project-plan-estimate { max-width: 760px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.project-plan-empty { margin: 20px 0 0; padding: 18px; border: 1px dashed #d8e3cb; border-radius: 14px; background: rgba(255, 255, 255, .7); }
+.project-plan-editor { display: grid; gap: 10px; margin-top: 22px; }
+.project-plan-editor > label, .project-scene-card > label { margin-top: 8px; color: var(--ink); font-size: 12px; font-weight: 750; }
+.project-plan-editor input, .project-plan-editor textarea { width: 100%; border: 1px solid #e3e5d9; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.project-plan-editor input { min-height: 42px; padding: 8px 12px; }
+.project-plan-editor textarea { min-height: 105px; padding: 12px; resize: vertical; line-height: 1.6; }
+.project-plan-editor input:focus, .project-plan-editor textarea:focus { outline: 3px solid rgba(112, 159, 83, .18); border-color: #82a967; }
+.project-plan-status-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 11px; }
+.plan-approved, .plan-draft { padding: 6px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.plan-approved { color: #276444; background: #e5f5e9; }
+.plan-draft { color: #80531e; background: #fff2d8; }
+.project-plan-editor h3 { margin: 18px 0 0; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 20px; font-weight: 400; }
+.project-scene-list { display: grid; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; counter-reset: scenes; }
+.project-scene-card { display: grid; gap: 8px; padding: 17px; border: 1px solid #e8e5dc; border-radius: 16px; background: #fff; }
+.project-scene-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.project-scene-card-heading h4 { margin: 0; color: var(--ink); font-size: 14px; }
+.project-scene-order-actions { display: flex; gap: 6px; }
+.project-scene-order-actions button { width: 32px; height: 32px; border: 1px solid #e5e2da; border-radius: 9px; color: var(--ink-soft); background: #fff; cursor: pointer; }
+.project-scene-order-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.project-plan-editor > .project-plan-estimate, .project-scene-card > .project-plan-estimate { margin: 0; font-size: 11px; }
+.project-plan-total { margin: 6px 0; color: var(--ink); font-size: 12px; font-weight: 750; }
+.project-plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.project-plan-actions button { min-height: 42px; }
+.project-plan-actions button:disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 760px) {
   .dashboard-header { padding: 0 20px; }
   .dashboard-account-name { display: none; }
@@ -200,6 +228,8 @@
   .dashboard-project-message { align-items: start; flex-direction: column; }
   .dashboard-create-modal { padding: 27px 20px; }
   .project-page-main { width: calc(100% - 36px); padding-top: 38px; }
+  .project-plan-heading { align-items: start; flex-direction: column; }
+  .project-plan-actions { justify-content: start; }
   .project-page-title-row { align-items: start; flex-direction: column; }
   .dashboard-profile-error { grid-template-columns: 1fr; }
   .creator-profile-card { padding: 20px; }

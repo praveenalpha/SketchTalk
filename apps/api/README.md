@@ -22,6 +22,10 @@ The live reviewer sends only the current brief description and selected duration
 
 The 20-per-user daily cap is not a project-wide spending cap. Set a [Google Cloud billing budget](https://cloud.google.com/billing/docs/how-to/budgets) or an eligible [spend cap](https://cloud.google.com/billing/docs/how-to/budgets-spend-caps) for the billing project before enabling live calls; an alerts-only budget notifies you but does not itself stop billing. The spend-cap feature may not be available for every account/service combination.
 
+## Script and scene planning
+
+`POST /v1/projects/{projectId}/plans` uses a deterministic mock planner by default. Live Gemini planning is separately gated by `PLAN_GENERATION_PROVIDER=gemini`, `GEMINI_API_KEY`, and `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true`; review-provider opt-in alone does not enable plan generation. Live planning is limited to five successful plans and 20 total attempts per user per UTC day, uses at most 4,000 output tokens, disables search grounding, and records token counts/estimated cost without storing the submitted prompt in the usage event. The output is parsed against the versioned shared plan/scene schema before persistence. Configure the provider only in a local ignored environment file or hosting secret manager; no live call is needed for local mock development.
+
 ## Project deletion and retention
 
 Project deletion hides the project immediately and retains its Firestore data for 30 days. The API returns a cleanup job ID and `purgeAfter` timestamp; the owner can query `GET /v1/project-deletions/{projectId}` for status. Deploy the Firestore indexes in `infra/firebase/firestore.indexes.json` and schedule the worker described in [`apps/worker/README.md`](../worker/README.md). If a generation references an object-storage key, the worker reports `media_cleanup_not_configured` and keeps the job pending until a storage cleanup adapter is configured.
