@@ -20,6 +20,10 @@
     "./planPolicy": {
       "types": "./planPolicy.d.ts",
       "import": "./planPolicy.js"
+    },
+    "./generationPolicy": {
+      "types": "./generationPolicy.d.ts",
+      "import": "./generationPolicy.js"
     }
   }
 }

@@ -213,7 +213,7 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 
 ### Phase 6 — Asynchronous generation
 
-- [ ] **13.1 Add generation resource schema.** Define durable statuses, stages, safe errors, attempt counts, and artifact metadata.
+- [x] **13.1 Add generation resource schema.** Define durable statuses, stages, safe errors, attempt counts, and artifact metadata.
 - [ ] **13.2 Create a local fake worker.** Move a job through progress stages using deterministic sample output without external services.
 - [ ] **13.3 Add idempotent generation request.** Require approved plan/hash, quota reservation, and one active generation per project.
 - [ ] **13.4 Add queue integration.** Enqueue only project/generation IDs; authenticate worker delivery and bound retries.
@@ -225,6 +225,8 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 - [ ] **13.10 Upload private artifacts.** Store media under owner/project/generation-scoped private keys and save metadata only in Firestore.
 - [ ] **13.11 Add progress UI.** Poll the API with bounded backoff and keep progress visible after page refresh.
 - [ ] **13.12 Add failure and retry behavior.** Show safe messages; retry only eligible stages with idempotency and bounded attempts.
+
+**Step 13.1 behavior and implementation:** Added the shared `GenerationResource` and strict `parseGenerationResource` contract in `packages/contracts/generationPolicy.js` with TypeScript declarations. It allowlists statuses/stages and safe error codes/messages, caps attempts and artifact metadata, checks terminal-state consistency, rejects unknown fields, and excludes private object keys/provider details. Updated the database/API documents to match. This defines the durable resource shape only; no generation endpoint, queue, or worker behavior is implemented yet.
 
 ### Phase 7 — Result and cost controls
 

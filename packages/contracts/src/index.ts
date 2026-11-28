@@ -73,6 +73,23 @@ export type {
   ProjectVisualStyleId,
   ProjectVoiceId,
 } from '../briefPolicy.js';
+export {
+  GenerationSchemaError,
+  generationErrorCodes,
+  generationErrorMessages,
+  generationLimits,
+  generationStages,
+  generationStatuses,
+  parseGenerationResource,
+} from '../generationPolicy.js';
+export type {
+  GenerationArtifactResource,
+  GenerationErrorCode,
+  GenerationErrorResource,
+  GenerationResource,
+  GenerationStage,
+  GenerationStatus,
+} from '../generationPolicy.js';
 
 import type {
   ProjectDurationSeconds,

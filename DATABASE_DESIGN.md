@@ -280,19 +280,19 @@ One requested output artifact and its durable pipeline status. A retry remains o
 | `ownerUid` | string | Yes | Must match parent user path. |
 | `planId` | string | Yes | Approved plan used. |
 | `planHash` | string | Yes | Must still match approved plan. |
-| `status` | string enum | Yes | `queued`, `running`, `ready`, `failed`, `artifact_deleted`. |
-| `stage` | string enum | Yes | `queued`, `generating_audio`, `rendering_scenes`, `assembling`, `uploading`, `verifying`, `complete`. |
+| `status` | string enum | Yes | `queued`, `running`, `ready`, `failed`, `artifact_deleted`; canonical list and validation are in `packages/contracts/generationPolicy.js`. |
+| `stage` | string enum | Yes | `queued`, `narrating`, `captioning`, `rendering`, `assembling`, `uploading`, `verifying`, `complete`. |
 | `progressPercent` | number | Yes | Approximate UI hint from 0–100. |
-| `attemptCount` | number | Yes | Bounded worker attempt count. |
+| `attemptCount` | number | Yes | Integer from 0 to 3; shared `generationLimits.maxAttempts` is the current bound. |
 | `workerStartedAt` | Timestamp/null | No | Last attempt start. |
 | `heartbeatAt` | Timestamp/null | No | Used to detect stuck jobs. |
 | `idempotencyKeyHash` | string | Yes | Hash only; raw key is not stored. |
 | `requestHash` | string | Yes | Conflicting reuse of an idempotency key is rejected. |
-| `artifact` | map/null | No | Object key and media metadata; null until uploaded. |
+| `artifact` | map/null | No | Internal storage key and verified media metadata; null until uploaded. Never return the object key in an API resource. |
 | `usageSummary` | map | Yes | Aggregate token, TTS character, render-time and estimated/actual cost values. |
-| `safeErrorCode` | string/null | On failure | Application-controlled error enum. |
-| `failedStage` | string/null | On failure | Stage where job failed. |
-| `retryable` | boolean | Yes | Whether user can retry. |
+| `safeErrorCode` | string/null | On failure | Allowlisted by `generationErrorCodes`; map to fixed user-safe message. |
+| `failedStage` | string/null | On failure | Must be a non-queued, non-complete stage. |
+| `retryable` | boolean | Yes | Whether the same approved generation may be retried by policy. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `updatedAt` | Timestamp | Yes | Server timestamp. |
 | `completedAt` | Timestamp/null | No | Set when ready or terminally failed. |
@@ -313,6 +313,8 @@ Artifact sub-map before deletion:
   "expiresAt": "Timestamp"
 }
 ```
+
+The public `GenerationResource` deliberately omits `objectKey`, signed URLs, provider diagnostics, and internal worker lease fields. It exposes only file name, MIME type, byte size, duration, dimensions, and SHA-256 checksum after verification. The strict runtime parser and TypeScript types live in `packages/contracts/generationPolicy.js` and `.d.ts`; keep the API response aligned with this shared contract.
 
 On separate video deletion, remove the object, set `artifact` to a minimal tombstone `{deletedAt, deletionReason}`, and set `status` to `artifact_deleted`. Keep the plan and generation history unless the user deletes the entire project.
 
