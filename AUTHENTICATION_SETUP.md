@@ -13,7 +13,7 @@ Complete these steps in the Firebase Console using the Google account that shoul
 1. Create a Firebase project for SketchTalk and register a **Web app** (for example, `SketchTalk Web`). Google Analytics is optional for this MVP.
 2. In **Authentication → Sign-in method**, enable **Google** and select a support email.
 3. In **Authentication → Settings → Authorized domains**, confirm `localhost` is present and add `127.0.0.1` for the current local preview address. Add the production hostname when deployment is configured.
-4. Copy the web app configuration values into a local `.env.local` file at the repository root:
+4. Copy the web app configuration values into `apps/web/.env.local` (the Vite app workspace):
 
 ```dotenv
 VITE_FIREBASE_API_KEY=your-web-app-api-key
@@ -24,7 +24,7 @@ VITE_FIREBASE_APP_ID=your-web-app-id
 
 5. Restart Vite after saving `.env.local`, then open `/sign-in` and choose **Continue with Google**.
 
-The values above are Firebase web-app configuration, which Firebase includes in the client bundle by design. They are not service-account credentials. Never put a service-account key, OAuth client secret, or other private credential in a `VITE_*` variable; Vite exposes those values to the browser. Keep `.env.local` untracked.
+The values above are Firebase web-app configuration, which Firebase includes in the client bundle by design. They are not service-account credentials. Never put a service-account key, OAuth client secret, or other private credential in a `VITE_*` variable; Vite exposes those values to the browser. Keep `apps/web/.env.local` untracked.
 
 ## Current behavior
 
