@@ -105,6 +105,7 @@ export interface CreateProjectRequest {
 
 /** Complete replacement body for PUT /v1/projects/{projectId}/brief. */
 export interface UpdateBriefRequest {
+  expectedRevision: number;
   description: string;
   targetDurationSeconds: ProjectDurationSeconds;
   language: ProjectLanguage;
@@ -135,4 +136,18 @@ export interface DeleteProjectResponse {
   id: string;
   workflowStage: 'deleted';
   deletedAt: ApiTimestamp;
+  cleanupStatus: 'scheduled';
+  purgeAfter: ApiTimestamp;
+}
+
+/** Owner-only progress response for GET /v1/project-deletions/{projectId}. */
+export interface ProjectDeletionStatusResponse {
+  id: string;
+  status: 'scheduled' | 'processing' | 'completed';
+  requestedAt: ApiTimestamp;
+  purgeAfter: ApiTimestamp;
+  attemptCount: number;
+  nextAttemptAt: ApiTimestamp | null;
+  lastErrorCode: string | null;
+  completedAt: ApiTimestamp | null;
 }

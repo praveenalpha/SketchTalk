@@ -20,7 +20,7 @@ const durations = new Set<number>(projectDurationSeconds);
 const languages = new Set<string>(projectLanguages);
 const voices = new Set<string>(projectVoiceIds);
 const styles = new Set<string>(projectVisualStyleIds);
-const fields = new Set(['description', 'targetDurationSeconds', 'language', 'voiceId', 'visualStyleId']);
+const fields = new Set(['expectedRevision', 'description', 'targetDurationSeconds', 'language', 'voiceId', 'visualStyleId']);
 
 function normalize(input: unknown): UpdateBriefRequest {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
@@ -29,6 +29,9 @@ function normalize(input: unknown): UpdateBriefRequest {
   const value = input as Record<string, unknown>;
   if (Object.keys(value).some((field) => !fields.has(field)) || Object.keys(value).length !== fields.size) {
     throw validationError('Provide description, duration, language, voice, and visual style only.');
+  }
+  if (typeof value.expectedRevision !== 'number' || !Number.isSafeInteger(value.expectedRevision) || value.expectedRevision < 1) {
+    throw validationError('expectedRevision must be a positive integer.');
   }
   if (typeof value.description !== 'string') throw validationError('Description is required and must be text.');
   const description = value.description.trim();
@@ -44,6 +47,7 @@ function normalize(input: unknown): UpdateBriefRequest {
   if (typeof value.voiceId !== 'string' || !voices.has(value.voiceId)) throw validationError('The selected voice is not supported.');
   if (typeof value.visualStyleId !== 'string' || !styles.has(value.visualStyleId)) throw validationError('The selected visual style is not supported.');
   return {
+    expectedRevision: value.expectedRevision,
     description,
     targetDurationSeconds: value.targetDurationSeconds as ProjectDurationSeconds,
     language: value.language as ProjectLanguage,
@@ -84,6 +88,9 @@ export function registerUpdateBriefRoute(app: FastifyInstance): void {
         if (typeof currentVersionId !== 'string' || !Number.isSafeInteger(currentRevision) || currentRevision < 1) {
           throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The project record could not be read.');
         }
+        if (brief.expectedRevision !== currentRevision) {
+          throw new ApiError(409, 'stale_brief', 'Brief changed', 'This project was updated elsewhere. Reload it and apply your changes to the current version.');
+        }
         const currentRef = projectRef.collection('briefVersions').doc(currentVersionId);
         const currentSnapshot = await transaction.get(currentRef);
         if (!currentSnapshot.exists || !currentSnapshot.data()) {
@@ -94,7 +101,6 @@ export function registerUpdateBriefRoute(app: FastifyInstance): void {
         projectCreatedAt = project.createdAt;
         savedRevision = revision;
         const contentHash = createHash('sha256').update(JSON.stringify([
-          project.title,
           brief.description,
           brief.targetDurationSeconds,
           brief.language,

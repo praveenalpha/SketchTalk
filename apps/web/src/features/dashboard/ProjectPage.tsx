@@ -171,6 +171,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     setSaveMessage(null);
     try {
       const saved = await updateBrief(await user.getIdToken(), projectId, {
+        expectedRevision: project.brief.revision,
         description,
         targetDurationSeconds: duration,
         language: project.brief.language,

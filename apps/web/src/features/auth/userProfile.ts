@@ -15,16 +15,17 @@ export async function ensureUserProfile(uid: string): Promise<CreatorType | null
     const existing = snapshot.data();
     const creatorType = creatorTypes.find((value) => value === existing?.creatorType) ?? null;
 
+    if (snapshot.exists()) return creatorType;
+
     transaction.set(profileRef, {
       schemaVersion: 1,
-      createdAt: existing?.createdAt ?? serverTimestamp(),
+      createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      preferredLanguage: existing?.preferredLanguage ?? 'en',
-      accountState: existing?.accountState ?? 'active',
-      ...(creatorType ? { creatorType } : {}),
+      preferredLanguage: 'en',
+      accountState: 'active',
     });
 
-    return creatorType;
+    return null;
   });
 }
 

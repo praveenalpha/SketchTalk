@@ -32,6 +32,7 @@ service cloud.firestore {
         && request.resource.data.accountState == 'active';
       allow update: if isOwner()
         && hasProfileFields()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['creatorType', 'updatedAt'])
         && request.resource.data.schemaVersion == 1
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time

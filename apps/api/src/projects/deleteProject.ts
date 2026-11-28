@@ -1,10 +1,11 @@
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import type { FastifyInstance } from 'fastify';
 import { requireAuthenticatedUser, requireResourceOwner } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
 
 const validProjectId = /^prj_[A-Za-z0-9_-]{16}$/u;
+const projectRetentionDays = 30;
 
 function notFound(): ApiError {
   return new ApiError(404, 'not_found', 'Not Found', 'The requested resource was not found.');
@@ -22,6 +23,9 @@ export function registerDeleteProjectRoute(app: FastifyInstance): void {
       .doc(user.uid)
       .collection('projects')
       .doc(projectId);
+    const deletionJobRef = firestore.collection('users').doc(user.uid).collection('projectDeletionJobs').doc(projectId);
+    const requestedAt = new Date();
+    const purgeAfter = new Date(requestedAt.getTime() + projectRetentionDays * 24 * 60 * 60 * 1000);
 
     try {
       await firestore.runTransaction(async (transaction) => {
@@ -40,10 +44,30 @@ export function registerDeleteProjectRoute(app: FastifyInstance): void {
           );
         }
 
+        const existingJob = await transaction.get(deletionJobRef);
+        if (existingJob.exists) {
+          throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The project deletion record could not be created.');
+        }
+
         transaction.update(projectRef, {
           isDeleted: true,
           deletedAt: FieldValue.serverTimestamp(),
           workflowStage: 'deleted',
+          cleanupStatus: 'scheduled',
+          purgeAfter: Timestamp.fromDate(purgeAfter),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        transaction.create(deletionJobRef, {
+          ownerUid: user.uid,
+          projectId,
+          status: 'scheduled',
+          attemptCount: 0,
+          requestedAt: FieldValue.serverTimestamp(),
+          purgeAfter: Timestamp.fromDate(purgeAfter),
+          nextAttemptAt: Timestamp.fromDate(purgeAfter),
+          leaseUntil: null,
+          completedAt: null,
+          lastErrorCode: null,
           updatedAt: FieldValue.serverTimestamp(),
         });
       });
@@ -61,7 +85,9 @@ export function registerDeleteProjectRoute(app: FastifyInstance): void {
     return reply.code(200).send({
       id: projectId,
       workflowStage: 'deleted',
-      deletedAt: new Date().toISOString(),
+      deletedAt: requestedAt.toISOString(),
+      cleanupStatus: 'scheduled',
+      purgeAfter: purgeAfter.toISOString(),
     });
   });
 }

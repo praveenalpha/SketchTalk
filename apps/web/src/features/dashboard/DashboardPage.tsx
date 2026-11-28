@@ -221,7 +221,7 @@ export function DashboardPage() {
       await deleteProjectRequest(await getIdToken(), projectId);
       setProjects((current) => current.filter((project) => project.id !== projectId));
       setConfirmDeleteId(null);
-      setProjectActionMessage('Project deleted from your studio.');
+      setProjectActionMessage('Project removed from your studio. Its stored data is scheduled for permanent cleanup after 30 days.');
     } catch (error: unknown) {
       setProjectActionError(error instanceof ProjectsApiError
         ? error.message

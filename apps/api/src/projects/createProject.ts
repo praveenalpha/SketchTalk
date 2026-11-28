@@ -136,7 +136,6 @@ export function registerCreateProjectRoute(app: FastifyInstance): void {
     const briefVersionRef = projectRef.collection('briefVersions').doc(briefVersionId);
     const contentHash = createHash('sha256')
       .update(JSON.stringify([
-        project.title,
         project.description,
         project.targetDurationSeconds,
         project.language,

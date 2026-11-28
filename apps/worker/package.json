@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "cleanup:deleted-projects": "node dist/cleanupProjectData.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

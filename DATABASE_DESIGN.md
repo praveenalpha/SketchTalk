@@ -38,6 +38,7 @@ users/{uid}
     usageEvents/{usageEventId}
   monthlyUsage/{yyyyMM}
   reviewDailyUsage/{yyyy-MM-dd}
+  projectDeletionJobs/{projectId}
 ```
 
 Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
@@ -104,6 +105,8 @@ Current project summary used by the dashboard and project editor. The current br
 | `currentGenerationId` | string/null | No | Most recent generation, if any. |
 | `isDeleted` | boolean | Yes | Soft-delete marker; excluded from dashboard. |
 | `deletedAt` | Timestamp/null | No | Set when user deletes project. |
+| `cleanupStatus` | string enum | No | `scheduled`, `processing`, or `completed`; reflects durable cleanup job progress. |
+| `purgeAfter` | Timestamp/null | No | 30-day retention deadline after project deletion. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `updatedAt` | Timestamp | Yes | Server timestamp; used for dashboard ordering. |
 
@@ -111,11 +114,29 @@ Current project summary used by the dashboard and project editor. The current br
 
 The project `title` is the current user-facing name and can be renamed independently. Renaming updates only this project field and `updatedAt`; it does not rewrite immutable brief-version titles or create a new brief version.
 
-Project deletion is a soft delete: the API sets `isDeleted` to `true`, `deletedAt`, `updatedAt`, and `workflowStage: "deleted"` atomically. List queries exclude the record, and detail/rename operations treat it as not found. The MVP retains its subcollections and media objects; no cleanup worker or recovery flow is implied by the soft-delete marker.
+Project deletion immediately hides the project using `isDeleted`, `deletedAt`, and `workflowStage: "deleted"`. It creates `users/{uid}/projectDeletionJobs/{projectId}` in the same transaction. A scheduled worker retains data for 30 days, then recursively purges Firestore subcollections and marks the job completed. Jobs use leases, attempt counts, safe error codes, and exponential retry. If stored media exists before an object-storage cleanup adapter is configured, the job stays scheduled with `media_cleanup_not_configured`; the worker never reports completion while media is known to remain.
+
+#### `users/{uid}/projectDeletionJobs/{projectId}`
+
+Durable owner-scoped work item created atomically with soft-delete. It remains after the project tree is purged so the owner can inspect completion status.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ownerUid` | string | Yes | Authenticated owner; must match path. |
+| `projectId` | string | Yes | Deleted project identifier. |
+| `status` | enum | Yes | `scheduled`, `processing`, or `completed`. |
+| `attemptCount` | number | Yes | Number of acquired worker leases. |
+| `requestedAt` | Timestamp | Yes | Server timestamp at soft-delete. |
+| `purgeAfter` | Timestamp | Yes | Request time plus 30 days. |
+| `nextAttemptAt` | Timestamp | Yes | Due time or retry time. |
+| `leaseUntil` | Timestamp/null | Yes | Worker lease expiry; expired work can be reclaimed. |
+| `completedAt` | Timestamp/null | Yes | Set only after recursive Firestore deletion succeeds. |
+| `lastErrorCode` | string/null | Yes | Safe code such as `cleanup_failed` or `media_cleanup_not_configured`; never provider details. |
+| `updatedAt` | Timestamp | Yes | Updated on claim, retry, and completion. |
 
 Suggested values: `draft`, `reviewing`, `needs_review`, `plan_ready`, `approved`, `generating`, `ready`, `failed`, `deleted`.
 
-### 4.3 `projects/{projectId}/briefVersions/{briefVersionId}`
+### `projects/{projectId}/briefVersions/{briefVersionId}`
 
 Immutable snapshot of a saved brief and generation settings. A new snapshot is created when the user makes a meaningful saved change. Do not create a new version for every keystroke; the UI can debounce edits and save at stage transitions.
 
@@ -130,7 +151,7 @@ The explicit brief-save operation creates the next snapshot and updates `current
 | `language` | string | Yes | `en` in MVP. |
 | `voiceId` | string | Yes | Selected English voice. |
 | `visualStyleId` | string | Yes | Default animated-diagram style. |
-| `contentHash` | string | Yes | Hash of normalized content/settings; detects stale reviews/plans. |
+| `contentHash` | string | Yes | Hash of normalized description/settings; project title is excluded because it can be renamed independently. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `createdBy` | string | Yes | Firebase UID; must match owner. |
 
@@ -303,11 +324,13 @@ Update quota reservation and generation creation atomically. Release or settle t
 
 ### 4.10 `users/{uid}/reviewDailyUsage/{yyyy-MM-dd}`
 
-Atomic per-user ceiling for live Gemini review calls. Count forced and uncached provider attempts before sending content to the provider; cache hits and local mock reviews do not increment it. The initial cap is 20 per UTC day. These documents contain only the count and server update timestamp and should expire after the operational retention window is selected.
+Atomic per-user ceiling for live Gemini reviews. `count` tracks successful calls and reserved in-flight slots against the 20-per-UTC-day success cap. `attempts` separately bounds provider retries to 60 per UTC day. Provider failures release the in-flight slot; cache hits and local mock reviews do not use quota. These documents contain only counters and the server update timestamp and should expire after the operational retention window is selected.
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `count` | number | Yes | Number of live review attempts reserved for this UTC day. |
+| `count` | number | Yes | Successful live review calls counted against the daily quota. |
+| `inFlight` | number | Yes | Calls currently reserved and not yet completed. |
+| `attempts` | number | Yes | Total provider attempts, including failures; hard-capped at 60 per UTC day. |
 | `updatedAt` | Timestamp | Yes | Server timestamp. |
 
 ## 5. State and consistency rules
@@ -404,7 +427,7 @@ These values should be configured centrally so changing a limit does not require
 
 ### Retention proposal
 
-- Proposed initial final-video retention: 30 days, with user-initiated earlier deletion.
+- Final-video retention: 30 days, with user-initiated earlier deletion.
 - Temporary files: delete after successful upload or terminal failure; lifecycle cleanup as a backstop.
 - Usage records: retain only as long as necessary for cost reporting and abuse controls; set a separate period from media retention.
 - Apply storage lifecycle policies and a scheduled orphan cleanup process; do not depend solely on application code executing perfectly.

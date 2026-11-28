@@ -5,6 +5,7 @@ import { verifyFirebaseIdToken, type AuthenticatedUser } from './auth/verifyFire
 import { ApiError } from './errors.js';
 import { registerCreateProjectRoute } from './projects/createProject.js';
 import { registerDeleteProjectRoute } from './projects/deleteProject.js';
+import { registerProjectDeletionStatusRoute } from './projects/getProjectDeletionStatus.js';
 import { registerGetProjectRoute } from './projects/getProject.js';
 import { registerListProjectsRoute } from './projects/listProjects.js';
 import { registerRenameProjectRoute } from './projects/renameProject.js';
@@ -108,6 +109,7 @@ export function buildServer(): FastifyInstance {
   app.get('/v1/healthz', async () => ({ status: 'ok', version: '1.0.0' }));
   registerCreateProjectRoute(app);
   registerDeleteProjectRoute(app);
+  registerProjectDeletionStatusRoute(app);
   registerListProjectsRoute(app);
   registerGetProjectRoute(app);
   registerRenameProjectRoute(app);

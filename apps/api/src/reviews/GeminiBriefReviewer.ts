@@ -38,7 +38,7 @@ function readResponseText(value: unknown): string | null {
   if (typeof candidate !== 'object' || candidate === null || !('content' in candidate)) return null;
   const content = candidate.content;
   if (typeof content !== 'object' || content === null || !('parts' in content) || !Array.isArray(content.parts)) return null;
-  const textPart = content.parts.find((part) => typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string');
+  const textPart = content.parts.find((part: unknown) => typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string');
   return textPart && typeof textPart === 'object' && 'text' in textPart && typeof textPart.text === 'string' ? textPart.text : null;
 }
 

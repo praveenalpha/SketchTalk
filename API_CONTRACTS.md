@@ -321,6 +321,7 @@ The write is atomic: the new snapshot is created and the project pointer/revisio
 
 ```json
 {
+  "expectedRevision": 1,
   "description": "Explain binary search and show what happens when the target is absent.",
   "targetDurationSeconds": 60,
   "language": "en",
@@ -333,13 +334,15 @@ The write is atomic: the new snapshot is created and the project pointer/revisio
 
 Returns the updated Project resource with a new `brief.versionId` and incremented `brief.revision`. The prior review and approval no longer apply to the current brief.
 
+`expectedRevision` is required and must equal the project's current brief revision. If another tab has saved a newer revision, the API returns `409 stale_brief` without writing a new version.
+
 Missing, deleted, and non-owned projects return the same `404 not_found`; malformed bodies or unsupported options return `422 validation_failed`; database failures return a safe `503`.
 
 ### 5.7 Delete project
 
 #### `DELETE /v1/projects/{projectId}`
 
-Soft-deletes the authenticated user's project in a Firestore transaction. The project is marked `isDeleted: true`, `workflowStage: "deleted"`, and receives server timestamps for `deletedAt` and `updatedAt`. It immediately disappears from `GET /v1/projects`; detail and rename calls return the same generic 404 as a missing project. Repeated deletion also returns 404. This endpoint does not purge child records or media objects; physical cleanup and retention policy are separate future work.
+Soft-deletes the authenticated user's project in a Firestore transaction. The project is marked `isDeleted: true`, `workflowStage: "deleted"`, and receives server timestamps for `deletedAt` and `updatedAt`. It immediately disappears from `GET /v1/projects`; detail and rename calls return the same generic 404 as a missing project. Repeated deletion also returns 404. A durable cleanup job is scheduled to permanently purge the project's Firestore tree after a 30-day retention period. Cleanup status is available from `GET /v1/project-deletions/{projectId}`. If stored media exists before an object-storage cleanup adapter is configured, cleanup remains pending and reports `media_cleanup_not_configured`.
 
 **Response — `200 OK`**
 
@@ -347,11 +350,30 @@ Soft-deletes the authenticated user's project in a Firestore transaction. The pr
 {
   "id": "prj_7gQ2...",
   "workflowStage": "deleted",
-  "deletedAt": "2026-11-28T11:00:00Z"
+  "deletedAt": "2026-11-28T11:00:00Z",
+  "cleanupStatus": "scheduled",
+  "purgeAfter": "2026-12-28T11:00:00Z"
 }
 ```
 
 Missing, deleted, and non-owned projects return the same `404 not_found`. Missing authentication returns 401. A Firestore failure returns a safe 503.
+
+#### `GET /v1/project-deletions/{projectId}`
+
+Returns the authenticated owner's cleanup status, including `scheduled`, `processing`, or `completed`, attempt count, retention deadline, and safe error code. Jobs and projects belonging to other users return the same generic 404.
+
+```json
+{
+  "id": "prj_7gQ2...",
+  "status": "scheduled",
+  "requestedAt": "2026-11-28T11:00:00Z",
+  "purgeAfter": "2026-12-28T11:00:00Z",
+  "attemptCount": 2,
+  "nextAttemptAt": "2026-12-29T11:00:00Z",
+  "lastErrorCode": "media_cleanup_not_configured",
+  "completedAt": null
+}
+```
 
 ### 5.8 Review brief
 
@@ -360,6 +382,8 @@ Missing, deleted, and non-owned projects return the same `404 not_found`. Missin
 Runs an advisory review against a specific brief version. If `briefVersionId` is omitted, the current version is used. By default, the API may return the latest completed review for that version; set `force: true` to request a fresh paid model call.
 
 The request can include the current `briefVersionId` and `force` (default `false`). A version that is no longer current returns `409 stale_brief`. Cached completed review results for the current version return `200`; a new result returns `201`. A stale result created while the brief changes may be retained for history, but returns `isCurrent: false` and does not change `latestReviewId` or workflow stage. Only a current review updates `latestReviewId` and moves the project to `needs_review`.
+
+The API creates a transactional per-brief in-flight reservation before calling a provider. Concurrent requests for that brief receive `409 review_in_progress` and do not start a second model call; retry after the in-flight request completes to receive the cached result. Provider failures release the in-flight quota reservation. Failed attempts are counted separately and capped at 60 per user per UTC day to bound repeated retries.
 
 **Request**
 
@@ -662,6 +686,7 @@ Error envelope:
 | `409` | `plan_not_approved` | Generation requested before approval. |
 | `409` | `plan_hash_mismatch` | Approval/generation uses stale plan content. |
 | `409` | `stale_brief` | Review request targets a saved version that is no longer current. |
+| `409` | `review_in_progress` | A provider review is already running for the requested brief version. |
 | `409` | `generation_in_progress` | A conflicting generation is already active. |
 | `409` | `idempotency_key_conflict` | Same key used with a different request body. |
 | `409` | `artifact_not_ready` | Delete or download requested before artifact is ready. |
@@ -669,7 +694,8 @@ Error envelope:
 | `422` | `validation_failed` | Field or cross-resource validation failed. |
 | `422` | `unsupported_option` | Voice, language, output profile, or scene type not supported. |
 | `429` | `quota_exceeded` | Per-user generation or provider budget limit reached. |
-| `429` | `review_daily_limit` | Live Gemini review attempts reached the per-user UTC daily cap. |
+| `429` | `review_daily_limit` | Live Gemini successful reviews plus in-flight reservations reached the per-user UTC daily cap. |
+| `429` | `review_daily_attempt_limit` | Repeated live review attempts reached the per-user daily retry cap. |
 | `429` | `rate_limited` | Request rate exceeded; include `Retry-After`. |
 | `502` | `provider_failed` | AI/TTS provider returned a non-retryable failure. |
 | `503` | `provider_unavailable` | Provider temporarily unavailable; retry may be allowed. |

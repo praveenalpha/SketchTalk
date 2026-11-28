@@ -87,20 +87,57 @@ function createId(prefix: 'rev' | 'fnd'): string {
   return `${prefix}_${randomBytes(prefix === 'rev' ? 12 : 9).toString('base64url')}`;
 }
 
-async function reserveGeminiReview(userUid: string, app: FastifyInstance): Promise<void> {
+async function reserveReviewRequest(
+  projectRef: FirebaseFirestore.DocumentReference,
+  versionId: string,
+  userUid: string,
+  app: FastifyInstance,
+  isGemini: boolean,
+): Promise<{ requestId: string; requestRef: FirebaseFirestore.DocumentReference; usageRef: FirebaseFirestore.DocumentReference | null }> {
   const firestore = getFirebaseAdminFirestore();
   const day = new Date().toISOString().slice(0, 10);
-  const counterRef = firestore.collection('users').doc(userUid).collection('reviewDailyUsage').doc(day);
+  const usageRef = isGemini
+    ? firestore.collection('users').doc(userUid).collection('reviewDailyUsage').doc(day)
+    : null;
+  const requestRef = projectRef.collection('reviewRequests').doc(versionId);
+  const requestId = randomBytes(12).toString('base64url');
   try {
     await firestore.runTransaction(async (transaction) => {
-      const snapshot = await transaction.get(counterRef);
-      const current = snapshot.data()?.count;
-      const count = typeof current === 'number' && Number.isSafeInteger(current) && current >= 0 ? current : 0;
-      if (count >= 20) {
-        throw new ApiError(429, 'review_daily_limit', 'Daily review limit reached', 'You have reached today’s live review limit. Try again tomorrow.');
+      const projectSnapshot = await transaction.get(projectRef);
+      const requestSnapshot = await transaction.get(requestRef);
+      const usageSnapshot = usageRef ? await transaction.get(usageRef) : null;
+      if (!projectSnapshot.exists) throw notFound();
+      const project = projectSnapshot.data();
+      if (!project || project.ownerUid !== userUid || project.isDeleted !== false) throw notFound();
+      if (project.currentBriefVersionId !== versionId) {
+        throw new ApiError(409, 'stale_brief', 'Brief changed', 'Save or reopen the current brief before reviewing it.');
       }
-      transaction.set(counterRef, {
-        count: count + 1,
+
+      const existingRequest = requestSnapshot.data();
+      const leaseUntil = existingRequest?.leaseUntil;
+      if (existingRequest?.status === 'running' && leaseUntil instanceof Timestamp && leaseUntil.toMillis() > Date.now()) {
+        throw new ApiError(409, 'review_in_progress', 'Review in progress', 'A review for this brief is already in progress. Try again in a moment.');
+      }
+
+      if (usageRef && usageSnapshot) {
+        const data = usageSnapshot.data();
+        const count = typeof data?.count === 'number' && Number.isSafeInteger(data.count) && data.count >= 0 ? data.count : 0;
+        const inFlight = typeof data?.inFlight === 'number' && Number.isSafeInteger(data.inFlight) && data.inFlight >= 0 ? data.inFlight : 0;
+        const attempts = typeof data?.attempts === 'number' && Number.isSafeInteger(data.attempts) && data.attempts >= 0 ? data.attempts : count;
+        if (count + inFlight >= 20) {
+          throw new ApiError(429, 'review_daily_limit', 'Daily review limit reached', 'You have reached today’s live review limit. Try again tomorrow.');
+        }
+        if (attempts >= 60) {
+          throw new ApiError(429, 'review_daily_attempt_limit', 'Daily attempt limit reached', 'Live review is temporarily limited after repeated attempts. Try again tomorrow.');
+        }
+        transaction.set(usageRef, { count, inFlight: inFlight + 1, attempts: attempts + 1, updatedAt: FieldValue.serverTimestamp() });
+      }
+      transaction.set(requestRef, {
+        status: 'running',
+        requestId,
+        briefVersionId: versionId,
+        startedAt: FieldValue.serverTimestamp(),
+        leaseUntil: Timestamp.fromMillis(Date.now() + 60_000),
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
@@ -108,6 +145,32 @@ async function reserveGeminiReview(userUid: string, app: FastifyInstance): Promi
     if (error instanceof ApiError) throw error;
     app.log.error({ code: 'review_quota_reservation_failed' }, 'Review usage could not be reserved');
     throw firestoreUnavailable();
+  }
+  return { requestId, requestRef, usageRef };
+}
+
+async function releaseReviewRequest(
+  requestRef: FirebaseFirestore.DocumentReference,
+  requestId: string,
+  usageRef: FirebaseFirestore.DocumentReference | null,
+  app: FastifyInstance,
+): Promise<void> {
+  const firestore = getFirebaseAdminFirestore();
+  try {
+    await firestore.runTransaction(async (transaction) => {
+      const requestSnapshot = await transaction.get(requestRef);
+      const usageSnapshot = usageRef ? await transaction.get(usageRef) : null;
+      const request = requestSnapshot.data();
+      if (!requestSnapshot.exists || request?.requestId !== requestId || request.status !== 'running') return;
+      transaction.update(requestRef, { status: 'failed', safeErrorCode: 'provider_failed', updatedAt: FieldValue.serverTimestamp() });
+      if (usageRef && usageSnapshot?.exists) {
+        const data = usageSnapshot.data();
+        const inFlight = typeof data?.inFlight === 'number' && data.inFlight > 0 ? data.inFlight : 0;
+        transaction.update(usageRef, { inFlight: Math.max(0, inFlight - 1), updatedAt: FieldValue.serverTimestamp() });
+      }
+    });
+  } catch {
+    app.log.error({ code: 'review_reservation_release_failed' }, 'Review reservation release failed');
   }
 }
 
@@ -172,12 +235,13 @@ async function createReview(app: FastifyInstance, projectId: string, userUid: st
     throw new ApiError(503, 'review_provider_unavailable', 'Review unavailable', 'The review service is not configured.');
   }
 
-  if (reviewer.provider === 'google-gemini') await reserveGeminiReview(userUid, app);
+  const reservation = await reserveReviewRequest(projectRef, source.versionId, userUid, app, reviewer.provider === 'google-gemini');
 
   let providerResult;
   try {
     providerResult = await reviewer.review({ description: source.description, targetDurationSeconds: source.duration });
   } catch {
+    await releaseReviewRequest(reservation.requestRef, reservation.requestId, reservation.usageRef, app);
     app.log.error({ code: 'review_provider_failed', provider: reviewer.provider, modelId: reviewer.modelId }, 'Brief review failed');
     throw new ApiError(503, 'review_provider_unavailable', 'Review unavailable', 'We could not review this brief right now. Please try again.');
   }
@@ -213,9 +277,15 @@ async function createReview(app: FastifyInstance, projectId: string, userUid: st
   try {
     isCurrent = await firestore.runTransaction(async (transaction) => {
       const latestProjectSnapshot = await transaction.get(projectRef);
+      const requestSnapshot = await transaction.get(reservation.requestRef);
+      const usageSnapshot = reservation.usageRef ? await transaction.get(reservation.usageRef) : null;
       if (!latestProjectSnapshot.exists) throw notFound();
       const latestProject = latestProjectSnapshot.data();
       if (!latestProject || latestProject.ownerUid !== userUid || latestProject.isDeleted !== false) throw notFound();
+      if (!requestSnapshot.exists || requestSnapshot.data()?.requestId !== reservation.requestId
+        || requestSnapshot.data()?.status !== 'running') {
+        throw new ApiError(409, 'review_reservation_lost', 'Review reservation changed', 'The review request expired. Please try again.');
+      }
       const current = latestProject.currentBriefVersionId === source.versionId;
       transaction.create(reviewRef, {
         briefVersionId: source.versionId,
@@ -249,6 +319,22 @@ async function createReview(app: FastifyInstance, projectId: string, userUid: st
           createdAt: FieldValue.serverTimestamp(),
         });
       }
+      transaction.update(reservation.requestRef, {
+        status: 'completed',
+        reviewId,
+        completedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      if (reservation.usageRef && usageSnapshot?.exists) {
+        const data = usageSnapshot.data();
+        const count = typeof data?.count === 'number' && data.count >= 0 ? data.count : 0;
+        const inFlight = typeof data?.inFlight === 'number' && data.inFlight > 0 ? data.inFlight : 0;
+        transaction.update(reservation.usageRef, {
+          count: count + 1,
+          inFlight: Math.max(0, inFlight - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
       if (current) {
         transaction.update(projectRef, {
           latestReviewId: reviewId,
@@ -259,7 +345,11 @@ async function createReview(app: FastifyInstance, projectId: string, userUid: st
       return current;
     });
   } catch (error) {
-    if (error instanceof ApiError) throw error;
+    if (error instanceof ApiError) {
+      await releaseReviewRequest(reservation.requestRef, reservation.requestId, reservation.usageRef, app);
+      throw error;
+    }
+    await releaseReviewRequest(reservation.requestRef, reservation.requestId, reservation.usageRef, app);
     app.log.error({ code: 'review_save_failed' }, 'Brief review could not be saved');
     throw firestoreUnavailable();
   }
