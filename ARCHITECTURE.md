@@ -20,7 +20,7 @@ Build a web application that saves each user's written brief and editable video 
 | Backend API | Node.js + TypeScript on Google Cloud Run | Proposed; verify provider SDK support and deployment workflow |
 | AI brief review | Gemini 2.5 Flash-Lite Developer API on paid service, server only | Selected for MVP; local deterministic mock remains default until explicitly enabled |
 | AI plan generation | `PlanGenerator` with deterministic local mock default and Gemini 2.5 Flash-Lite opt-in | Implemented behind independent paid-service acknowledgement and daily quotas; live calls remain disabled by default |
-| Narration | Google Cloud Text-to-Speech Neural2, English India and US voices | Candidate; select after listening to generated audio and confirming terms |
+| Narration | Replaceable server-side TTS adapter; compare Google Cloud TTS and ElevenLabs | Candidate; listening, API voice availability, terms, data handling, and actual cost comparison pending |
 | Async work dispatch | Cloud Tasks calling a private Cloud Run generation worker | Proposed; use bounded retries and idempotency |
 | Scene animation and MP4 render | Versioned scene JSON → Motion Canvas or SVG/Canvas renderer → FFmpeg | Renderer remains a spike decision |
 | Video storage | Private Cloudflare R2 bucket with short-lived signed URLs | Proposed for egress economics; Google Cloud Storage is the simpler same-cloud alternative |
@@ -297,6 +297,7 @@ Do not record user content in routine logs. For support debugging, provide an ex
 | ADR-011 | Use Fastify 5 for the HTTP API | Selected | Static JSON Schemas cover request validation and response serialization; lifecycle hooks and generated request IDs fit the API's authentication and error-handling needs |
 | ADR-012 | Use Gemini 2.5 Flash-Lite for live brief review | Selected | Low-cost structured text review; paid service avoids product improvement use of submitted prompts, and server-side caps constrain spend |
 | ADR-013 | Use local mock by default and gated Gemini for live plan drafts | Selected for MVP | Allows end-to-end plan UI without provider cost; live generation is schema-validated, quota-limited, and separately acknowledged |
+| ADR-014 | Keep TTS behind a replaceable worker adapter; compare ElevenLabs and Google Cloud TTS | Proposed | Supports voice audition without binding the product to a vendor; no provider is active until audio, terms, limits, and spend controls are reviewed |
 
 ### ADR-011 — Fastify for the HTTP API
 

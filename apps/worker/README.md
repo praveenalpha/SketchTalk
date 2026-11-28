@@ -12,3 +12,7 @@ npm run cleanup:deleted-projects --workspace @sketchtalk/worker
 ```
 
 The worker uses leases so interrupted jobs can be reclaimed, retries failures with exponential backoff, and writes an observable job status. If a generation refers to stored media through `artifact.objectKey`, the job is deferred with `media_cleanup_not_configured`; configure an object-storage cleanup adapter before using generated media in production. The worker does not claim successful deletion while media remains.
+
+## Text-to-speech feasibility
+
+`src/narration/TtsProvider.ts` defines the replaceable server-side provider contract. `ElevenLabsTtsProvider.ts` is a disconnected feasibility adapter for ElevenLabs' timestamped speech endpoint. It is not wired to the inactive generation worker. It receives its key through constructor injection so later runtime configuration can use a managed secret; never place a provider key in web variables, Firestore, logs, or source control. Do not send a request until voice/provider evaluation, account terms, and spend controls are approved. No environment key is required to build or typecheck the adapter.

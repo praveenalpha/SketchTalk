@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Phase 4 (Steps 11.1–11.9) and the static review fixes are implemented. Typecheck/build pass. Regression emulator checks and browser interaction remain to be rerun/reviewed; Steps stay unchecked pending QA. Earlier review-flow QA also remains open. Project cleanup retains data for 30 days; object-storage cleanup requires an adapter before generated media is used.
+**Current focus:** Phase 5 (Narration and renderer feasibility) is underway. The first deliverable is an auditable voice-comparison kit and disconnected server-side ElevenLabs adapter; actual voice listening, provider choice, and real audio-duration measurements remain open. Typecheck/build are the checks for this increment; no live TTS request is made. Phase 4's code-review fixes are implemented, but their regression emulator check is still open because localhost was blocked in the prior sandbox.
 
 ## MVP feature map
 
@@ -208,6 +208,8 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 - [ ] **12.5 Decide MP4 settings.** Confirm aspect ratio, resolution, frame rate, codec, and render-time/memory limits from actual artifacts.
 - [ ] **12.6 Decide media storage and retention.** Compare same-cloud storage with R2, sign URL behavior, lifecycle policy, and expected egress cost.
 - [ ] **12.7 Record the pipeline ADR.** Update architecture and this roadmap with the selected provider/renderer choices before production integration.
+
+**Phase 5 groundwork:** Added `samples/voice-evaluation.md` with identical story, technical-pronunciation, and number/punctuation passages plus a listening scorecard. Added a server-only `TtsProvider` interface and a disconnected ElevenLabs timestamped-speech adapter in `apps/worker/src/narration/`. The adapter validates inputs and response shapes, returns MP3 bytes and optional character timings, bounds request time and response size, and maps provider failures to safe retryable error codes. It is not called by the generation worker and has no default provider selection. No credential or live request is needed for local builds. Steps remain unchecked until actual voice samples are listened to and the next feasibility gates pass.
 
 ### Phase 6 — Asynchronous generation
 

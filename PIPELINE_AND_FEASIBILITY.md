@@ -1,7 +1,7 @@
 # Pipeline and Feasibility Spike
 
-**Status:** Desk spike complete; first visual prototype generated; voiceover and AI stages still need proof  
-**Date:** November 28, 2026  
+**Status:** First visual prototype generated; voice comparison kit prepared; actual TTS voice audition and end-to-end narration proof remain open
+**Date:** November 29, 2026
 **Related documents:** [PRD.md](./PRD.md) · [Architecture Options](./ARCHITECTURE_OPTIONS.md) · [Architecture Design](./ARCHITECTURE.md)
 
 **Cost direction update:** The user's strict zero-cost constraint is superseded. Prefer a low-cost, dependable public MVP with explicit spending controls.
@@ -71,7 +71,7 @@ Any generation stage can transition to `failed` with a stage identifier, retry e
 - Browser speech synthesis is designed for playback, not a reliable downloadable narration asset; a prototype must verify a way to capture/export the generated audio before choosing it for MP4 assembly.
 - Local TTS such as Piper can create persistent audio files without per-generation cloud charges. The original Rhasspy repository is archived and points to a successor; voice models have their own licenses, and some may impose restrictions. See [Piper repository status](https://github.com/rhasspy/piper) and [Piper voice model guidance](https://github.com/OHF-Voice/piper-voices).
 
-**Finding:** A consistent exported voiceover is feasible through hosted TTS for a small variable cost. Compare voice quality and pricing for Indian and American English, and verify commercial usage terms. Browser speech synthesis is a playback fallback, not a reliable downloadable-video path.
+**Finding:** A consistent exported voiceover is feasible through hosted TTS for a small variable cost. Compare voice quality and pricing for Indian and American English, and verify commercial usage terms. Browser speech synthesis is a playback fallback, not a reliable downloadable-video path. The reproducible listening kit is in [`samples/voice-evaluation.md`](./samples/voice-evaluation.md). A server-only ElevenLabs adapter now exists as a disconnected spike; it has not made a provider request and is not active in the worker.
 
 ### Animation and video encoding
 
@@ -107,7 +107,7 @@ These are estimates from published pricing checked November 28, 2026. They exclu
 | Cost area | Estimate | Basis and caveat |
 | --- | ---: | --- |
 | AI review + script/scene plan | About **$0.02–$0.05** | Budget 10k input + 4k output tokens across review and planning. Gemini 3.8 Flash is listed at $0.75/$3.75 per million input/output tokens through Dec. 31, 2026, then $1.50/$7.50 from Jan. 1, 2027. Actual prompts/revisions change this. |
-| Narration | About **$0.013–$0.04** | Approx. 750–800 characters. Google Cloud TTS Neural2 is listed at $16 per million characters (about $0.013 for 800 chars); ElevenLabs Flash/Turbo is $0.05 per 1,000 characters (about $0.04). Google lists English India and US voices; compare audio quality before choosing. |
+| Narration | Planning range **$0.016–$0.064** | Approx. 1,000 characters. Google Cloud TTS Neural2 is listed at $16 per million characters; ElevenLabs API pricing currently lists candidate models from $0.04–$0.08 per 1,000 characters. Exact product/model rates, included quotas, and voice access depend on provider account and must be rechecked before live calls. |
 | Rendering | **Not measured** | CPU render time and memory have not been benchmarked. Cloud Run has a monthly free CPU/memory allowance, but billing setup and deployment region matter; usage beyond allowance is billed. |
 | Media storage/delivery | Likely **$0 at small scale** if within included usage | Cloudflare R2 lists 10 GB-month standard storage, request allowances, and no egress fee in its free allowance; above the included usage storage is $0.015/GB-month and operations are charged. |
 | Auth, project metadata, static site | Likely **$0 at small scale** | Firebase/Cloudflare free allowances can cover a prototype, subject to current terms and quotas. |
@@ -160,7 +160,7 @@ The next spike should use one short sample explanation and demonstrate:
 | Decision | Current direction | Verification still needed |
 | --- | --- | --- |
 | AI provider | Low-cost hosted API is acceptable | Choose model, verify pricing and data-handling terms, add spending safeguards |
-| Voice | English; Indian/American options are preferred | Compare Google Cloud Neural2 TTS and ElevenLabs Flash/Turbo for quality, price, and commercial usage terms |
+| Voice | English; Indian/American options are preferred | Compare Google Cloud Neural2 TTS and ElevenLabs models using the saved evaluation scripts; terms, API voice availability, and account-specific usage must be checked |
 | Video format | MP4 preferred by PRD | Client-side encoder feasibility and browser compatibility |
 | Video retention | Retain generated files for a defined period and allow deletion | Set period and storage budget |
 | Hosting | Low-cost public hosting is acceptable | Select region and deployment model; configure spending alerts/caps |
@@ -196,6 +196,8 @@ The first sample suggests we can test the user flow without locking a render ven
 - [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 - [Gemini Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing/)
 - [ElevenLabs API pricing](https://elevenlabs.io/pricing/api)
+- [ElevenLabs text-to-speech API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert)
+- [ElevenLabs text-to-speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps)
 - [Cloud Run pricing](https://cloud.google.com/run/pricing)
 - [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 - [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/)
