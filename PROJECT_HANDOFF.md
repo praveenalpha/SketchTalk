@@ -1,0 +1,135 @@
+# SketchTalk — Project History and Continuation Handoff
+
+**Last updated:** November 28, 2026  
+**Purpose:** Carry the product context, decisions, implementation progress, and immediate next actions into another ChatGPT/Codex account or session.  
+**Repository:** [praveenalpha/SketchTalk](https://github.com/praveenalpha/SketchTalk)  
+**Current local branch:** `main`
+
+This file is the portable continuity record. The product documents linked below remain the detailed source of truth for requirements, architecture, database shape, and API behavior. Do not put passwords, OAuth secrets, service-account JSON, or other credentials in this document or the repository.
+
+## 1. Product in one minute
+
+SketchTalk is a web app for turning a written idea or explanation into a short narrated animated video. The first audience is educators, developers explaining coding problems, and general educational creators. The MVP flow is:
+
+1. User signs in and creates a project from a text description.
+2. The app reviews the description for clarity, completeness, and possible accuracy issues. Findings are advisory, not authoritative fact-checking.
+3. The app proposes a narration script and simple animated-diagram scene outline.
+4. User edits and explicitly approves the outline.
+5. A background pipeline generates English narration, captions, and an animated MP4 of 30, 60, or 90 seconds.
+6. User previews and downloads the result; the user can delete the video artifact separately from the project.
+
+The MVP is a public web application, with accounts, Google sign-in, saved projects, and a colorful, friendly visual direction inspired by animated explainers. Avoid expanding scope beyond the numbered plan without recording the decision.
+
+## 2. Product decisions recorded so far
+
+- **Name:** SketchTalk. The user reported that the domain was available; the exact domain was not recorded here.
+- **Initial users:** educators, developers explaining coding problems, and creators of general educational content.
+- **Input:** text typed or pasted by the user. Link ingestion was deferred; the brief can contain a problem, puzzle, solution, or explanation.
+- **Visual output:** simple animated diagrams. Scene-level visual selection is outside the first MVP; the user reviews an outline.
+- **Review:** clarity, completeness, and possible accuracy concerns; present uncertainty and suggestions without claiming verified correctness.
+- **Generation lengths:** 30, 60, or 90 seconds.
+- **Output:** narrated video with captions, preview, and download; sharing/publishing is deferred.
+- **Language/voice:** English first, with Indian-English and American-English options as candidates pending voice/provider evaluation.
+- **Accounts:** required for saved work; Google sign-in through Firebase Authentication.
+- **Persistence:** Firestore for application records. Users may delete a generated video artifact separately from the project.
+- **Platform:** web-first. Cost should be realistic and visible; the earlier absolute zero-cost constraint was relaxed, with provider and quota decisions deferred to feasibility steps.
+- **Architecture:** React + TypeScript + Vite web app; Node.js + TypeScript API; Firebase Authentication; Firestore; separate asynchronous generation worker. AI, TTS, renderer, queue, hosting, storage, retention, and deployment choices remain candidates until their planned evaluation steps.
+- **Design:** user reviewed and approved a colorful/cartoon-inspired Stitch direction, including a prominent home page and supporting account/product pages.
+
+See [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Architecture Options](./ARCHITECTURE_OPTIONS.md), and [Pipeline and Feasibility](./PIPELINE_AND_FEASIBILITY.md) for the full rationale and open choices.
+
+## 3. Work completed in order
+
+### Product definition and prototypes
+
+1. Discussed the idea and shaped an MVP around turning text into short narrated animated videos.
+2. Listed MVP capabilities and answered product questions about audience, text-only input, animated diagrams, outline approval, advisory AI review, accounts, and download behavior.
+3. Created the PRD and recorded later decisions on English narration, account approach, artifact deletion, cost realism, and public launch intent.
+4. Compared architecture options and documented the proposed backend/video-generation pipeline.
+5. Designed the Firestore data model and separately documented HTTP API contracts.
+6. Generated and reviewed a love-story sample video to evaluate the end-to-end direction; the user confirmed they could hear the audio and approved continuing to architectural design.
+7. Connected to Stitch and created/reviewed colorful UI designs for the home, sign-in, and product pages. The user approved the visual direction.
+
+### Repository and application
+
+8. Created the monorepo scaffold for web, API, worker, shared contracts, Firebase configuration, and product documentation.
+9. Built the public landing page and privacy page. A QA pass found that `/privacy` initially returned the landing page; the route was corrected afterward.
+10. Added Firebase Google sign-in, protected routes, sign-out, and profile persistence. Firebase project setup was guided interactively; the user selected Mumbai (`asia-south1`) for Firestore and authorized owner-only profile rules, which were published.
+11. Added the signed-in empty dashboard and optional creator-type onboarding (educator, developer, storyteller, other).
+12. QA reported a green typecheck/build for the earlier application state and signed off on the landing/auth/profile/dashboard onboarding work. QA noted that project creation and video generation were still future work.
+13. Selected Fastify for the API foundation (ADR-011). Current API framework is Fastify 5.
+14. Implemented the Firebase Admin ID-token boundary, safe problem responses, request IDs, and API local setup notes. This most recent code step is awaiting user review; no typecheck/build was run after it.
+
+### Important implementation limits
+
+- Project CRUD, brief/review/plan workflow, generation worker, video playback/download, and deployment are **not implemented** yet.
+- The API has public health endpoints and an authentication boundary; no product API routes have been added.
+- Firebase Admin uses Application Default Credentials. No credential file should be committed. Protected API requests need the correct Firebase project ID and Admin credentials at runtime.
+- The Admin verification call does not check token revocation on every request in this step.
+- Step 6.2 has not been user-reviewed or marked complete in the implementation plan.
+- The current API code has not been run through typecheck/build after implementation. Previous QA results apply to the earlier version only.
+
+## 4. Repository map
+
+- [PRD.md](./PRD.md) — product scope, users, workflow, and requirements.
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — proposed components, trust boundaries, and system design.
+- [ARCHITECTURE_OPTIONS.md](./ARCHITECTURE_OPTIONS.md) — options and decision record.
+- [DATABASE_DESIGN.md](./DATABASE_DESIGN.md) — Firestore collections and record schemas.
+- [API_CONTRACTS.md](./API_CONTRACTS.md) — HTTP request/response and error contract.
+- [AUTHENTICATION_SETUP.md](./AUTHENTICATION_SETUP.md) — Firebase web authentication setup.
+- [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) — ordered, small implementation steps and current status.
+- [PIPELINE_AND_FEASIBILITY.md](./PIPELINE_AND_FEASIBILITY.md) — video generation spike and provider/renderer questions.
+- [apps/api/README.md](./apps/api/README.md) — API Admin credentials, emulator, health, and auth behavior.
+- [samples/love-story/storyboard.md](./samples/love-story/storyboard.md) — sample storyboard.
+
+## 5. Current implementation status
+
+Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md). At handoff:
+
+- Steps 0 and 1 (scaffold and local environment): complete.
+- Public web experience and account flow through creator profile onboarding: complete and previously QA signed off.
+- Step 6.1 (choose Fastify): complete.
+- Step 6.2 (Firebase Admin token verification and API errors): implemented, committed locally, awaiting user review.
+- Step 6.3 (Firestore access for local API development): next, but start it only after the user reviews Step 6.2 per the agreed one-step-at-a-time process.
+- Project APIs and every later workflow feature: planned, not implemented.
+
+The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
+
+## 6. Git checkpoint and remote status
+
+Before adding this handoff, local `main` contained these commits after the last known remote commit:
+
+| Commit | Change | Remote status at handoff |
+| --- | --- | --- |
+| `3bcf23c` | `docs(api): select Fastify for API foundation` | Local only; push failed due to missing GitHub HTTPS credentials |
+| `d89cb5e` | `feat(api): verify Firebase ID tokens` | Local only; push failed due to missing GitHub HTTPS credentials |
+
+The last known `origin/main` was `64add55` (`feat(profile): add optional creator type onboarding`). The workspace was clean immediately after `d89cb5e`. This handoff and the README status correction are included in the next documentation checkpoint commit.
+
+To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
+
+```sh
+git status
+git push origin main
+```
+
+Verify the remote branch contains both local commits and the handoff documentation. Do not reset or force-push; the local branch is simply ahead of the last known remote checkpoint.
+
+## 7. Continuing from a different ChatGPT Business account
+
+This repository handoff preserves the project state, but changing the ChatGPT/Codex account does not itself transfer this conversation, tool connections, local workspace, or credentials. To continue from the Business account:
+
+1. Sign in to the ChatGPT Business account/workspace in the desktop app.
+2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
+3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
+4. Confirm the checked-out branch and latest commit. If cloning before the pending push is resolved, the remote will not contain `3bcf23c`, `d89cb5e`, or this document yet.
+5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
+6. Review Step 6.2 before proceeding to Step 6.3. Ask the assistant to continue from the current checkpoint and follow the one-step-at-a-time process.
+
+## 8. Immediate next actions
+
+1. Review the Step 6.2 code in `apps/api/src/server.ts`, `apps/api/src/auth/verifyFirebaseToken.ts`, and `apps/api/README.md`.
+2. Run the repository typecheck/build when the user asks for verification; update the implementation plan based on the result and review.
+3. Publish the local commits and handoff document to GitHub once GitHub authentication is available.
+4. After Step 6.2 review, take up Step 6.3: local Firestore emulator/project configuration without exposing production credentials.
+
