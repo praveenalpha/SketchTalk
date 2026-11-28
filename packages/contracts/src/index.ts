@@ -11,6 +11,26 @@ export {
   projectVoiceIds,
   projectVoiceOptions,
 } from '../briefPolicy.js';
+export {
+  parseReviewFinding,
+  parseReviewOutput,
+  ReviewSchemaError,
+  reviewCategories,
+  reviewDispositions,
+  reviewLimits,
+  reviewSeverities,
+  reviewStatuses,
+} from '../reviewPolicy.js';
+export type {
+  ReviewCategory,
+  ReviewDisposition,
+  ReviewFinding,
+  ReviewFindingContent,
+  ReviewOutput,
+  ReviewResource,
+  ReviewSeverity,
+  ReviewStatus,
+} from '../reviewPolicy.js';
 export type {
   ProjectDurationSeconds,
   ProjectLanguage,

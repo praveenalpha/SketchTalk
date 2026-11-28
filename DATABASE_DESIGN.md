@@ -156,7 +156,7 @@ AI review result tied to one exact brief version. Review content is advisory, no
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `completedAt` | Timestamp/null | No | Set when complete or failed. |
 
-Each finding should have a stable ID, category (`clarity`, `completeness`, `possible_accuracy_issue`), severity, short explanation, optional suggested question/rewrite, and a user disposition (`accepted`, `dismissed`, `pending`) stored separately from the immutable model result if auditability is needed. MVP may store disposition in the review document while preserving original finding fields.
+Each finding has a stable ID, category (`clarity`, `completeness`, `possible_accuracy_issue`), severity (`note`, `suggestion`, `concern`), short explanation, optional suggested question/rewrite, and a user disposition (`accepted`, `dismissed`, `pending`) stored separately from the immutable model result if auditability is needed. Bound summaries to 500 Unicode code points, findings to 12, messages to 500, suggested questions to 300, and suggested rewrites to 1,000. MVP may store disposition in the review document while preserving original finding fields. `packages/contracts/reviewPolicy.js` provides the shared runtime validation and matching TypeScript declarations.
 
 Do not represent a model finding as a verified fact-check. If factual verification is added later, model it as a separate sourced-check resource with source URLs, retrieval timestamp, and evidence status.
 

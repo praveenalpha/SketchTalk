@@ -116,7 +116,9 @@ The shared TypeScript API views are defined in [`packages/contracts/src/index.ts
 }
 ```
 
-Allowed review finding categories: `clarity`, `completeness`, `possible_accuracy_issue`. Allowed severity: `note`, `suggestion`, `concern`. Disposition: `pending`, `accepted`, `dismissed`. Review findings are advisory; the API must not claim that a concern is a verified fact-check.
+Allowed review finding categories: `clarity`, `completeness`, `possible_accuracy_issue`. Allowed severity: `note`, `suggestion`, `concern`. Disposition: `pending`, `accepted`, `dismissed`. Review status: `queued`, `running`, `completed`, `failed`. Summary is 1–500 Unicode code points; there are at most 12 findings; each message is 1–500 code points, suggested question at most 300, and suggested rewrite at most 1,000. Optional suggestion fields may be omitted or empty, in which case they are omitted after normalization. Unknown fields and unsupported enum values are rejected. Review findings are advisory; the API must not claim that a concern is a verified fact-check.
+
+The shared runtime schema and types are exported by `@sketchtalk/contracts/reviewPolicy`. The reviewer output shape contains `summary` and model-authored finding content; the server assigns finding IDs and initializes each disposition to `pending` before persisting the `ReviewResource`.
 
 ### 4.3 Plan
 

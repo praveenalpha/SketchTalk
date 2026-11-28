@@ -8,6 +8,10 @@
     "./briefPolicy": {
       "types": "./briefPolicy.d.ts",
       "import": "./briefPolicy.js"
+    },
+    "./reviewPolicy": {
+      "types": "./reviewPolicy.d.ts",
+      "import": "./reviewPolicy.js"
     }
   }
 }

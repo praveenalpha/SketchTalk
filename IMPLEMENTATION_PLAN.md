@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project CRUD, dashboard project listing/actions, and shared brief policy are implemented; description form is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, dashboard, project CRUD/listing, brief editing/versioning/restoration, shared brief policy, and advisory-review result schema are implemented; awaiting review-schema QA
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Steps 9.1–9.4 are implemented; Step 9.4 restores the current saved brief from the project API on reopen/refresh. Browser UI verification for Steps 8.2–8.3 and the 9.2–9.4 forms remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
+**Current focus:** Step 10.1 defines the shared advisory-review schema. Next is Step 10.2, a deterministic local mock reviewer. Browser UI verification for Steps 8.2–8.3 and the 9.2–9.4 forms remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
 
 ## MVP feature map
 
@@ -142,7 +142,11 @@ Each step is intended to be small enough to understand and review in one sitting
 **Step 9.4 behavior and implementation:** Opening a project fetches its `ProjectResource` from the authenticated detail endpoint, which resolves the current brief pointer. The detail page displays the saved description and settings, and opening Edit Brief seeds the form from that same current version. The visible revision number confirms which saved version was restored. Changing project IDs resets stale page state before loading the next resource. No unsaved keystrokes are persisted; only explicit saves create versions.
 
 **Step 9.4 QA status:** Implementation is present and the detail API's current-pointer behavior was verified in Step 9.3 QA. Browser navigation/refresh interaction remains open due browser controls being unavailable.
-- [ ] **10.1 Define review result schema.** Validate categories, severity, messages, and user disposition; label findings as advisory.
+- [x] **10.1 Define review result schema.** Validate categories, severity, messages, and user disposition; label findings as advisory.
+
+**Step 10.1 behavior and implementation:** Added shared review categories, severity/disposition/status enums, bounded text/count policy, TypeScript resource/output types, and runtime parsers for untrusted reviewer output and persisted findings in `@sketchtalk/contracts/reviewPolicy`. Unknown fields, unsupported enum values, blank/oversized messages, and more than 12 findings are rejected. Model output contains only summary and finding content; the server assigns stable IDs and starts user disposition at `pending`. Review content is advisory and cannot be represented as a verified fact-check.
+
+**Step 10.1 QA status:** Implementation is complete; boundary validation and workspace typecheck/build remain to be verified.
 - [ ] **10.2 Add a local mock reviewer.** Produce deterministic review responses for manual UI development without paid provider calls.
 - [ ] **10.3 Add review API operation.** Tie the review to the exact brief version and return cached results unless a fresh review is requested.
 - [ ] **10.4 Render review suggestions.** Separate user text from suggestions; provide accept/dismiss and uncertainty copy.
