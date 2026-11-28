@@ -1,25 +1,121 @@
-import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { verifyFirebaseIdToken, type AuthenticatedUser } from './auth/verifyFirebaseToken.js';
+import { ApiError } from './errors.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: AuthenticatedUser | null;
+  }
+}
+
+function getBearerToken(authorization: string | string[] | undefined): string | null {
+  if (typeof authorization !== 'string') return null;
+  const match = /^Bearer\s+([^\s]+)$/i.exec(authorization.trim());
+  return match?.[1] ?? null;
+}
+
+function problem(
+  requestId: string,
+  status: number,
+  code: string,
+  title: string,
+  detail: string,
+) {
+  return { type: 'about:blank', title, status, code, detail, requestId };
+}
+
+export function buildServer(): FastifyInstance {
+  const app = Fastify({
+    logger: {
+      level: process.env.LOG_LEVEL ?? 'info',
+      redact: {
+        paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-api-key'],
+        censor: '[REDACTED]',
+      },
+      serializers: {
+        req: (request) => ({ method: request.method, url: request.url }),
+      },
+    },
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
+  });
+
+  app.decorateRequest('user', null);
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (!pathname.startsWith('/v1/') || pathname === '/v1/healthz') return;
+
+    const token = getBearerToken(request.headers.authorization);
+    if (!token) {
+      throw new ApiError(401, 'unauthorized', 'Unauthorized', 'A valid bearer token is required.');
+    }
+
+    try {
+      request.user = await verifyFirebaseIdToken(token);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.statusCode === 401) {
+          request.log.info({ code: error.code }, 'Request authentication rejected');
+        }
+        throw error;
+      }
+      throw error;
+    }
+  });
+
+  app.get('/healthz', async () => ({ status: 'ok', service: 'sketchtalk-api' }));
+  app.get('/v1/healthz', async () => ({ status: 'ok', version: '1.0.0' }));
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError) {
+      return reply
+        .code(error.statusCode)
+        .type('application/problem+json')
+        .send(problem(request.id, error.statusCode, error.code, error.title, error.detail));
+    }
+
+    const statusCode = 'statusCode' in error && typeof error.statusCode === 'number'
+      && error.statusCode >= 400 && error.statusCode < 500
+      ? error.statusCode
+      : 500;
+
+    if (statusCode >= 500) {
+      request.log.error({ code: 'internal_error' }, 'Request failed');
+    }
+
+    const isClientError = statusCode < 500;
+    const code = isClientError ? 'invalid_request' : 'internal_error';
+    const title = isClientError ? 'Bad Request' : 'Internal Server Error';
+    const detail = isClientError
+      ? 'The request could not be processed.'
+      : 'An unexpected error occurred.';
+
+    return reply
+      .code(statusCode)
+      .type('application/problem+json')
+      .send(problem(request.id, statusCode, code, title, detail));
+  });
+
+  app.setNotFoundHandler((request, reply) => reply
+    .code(404)
+    .type('application/problem+json')
+    .send(problem(request.id, 404, 'not_found', 'Not Found', 'The requested resource was not found.')));
+
+  return app;
+}
 
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? '0.0.0.0';
 
-const server = createServer((request, response) => {
-  if (request.method === 'GET' && request.url === '/healthz') {
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ status: 'ok', service: 'sketchtalk-api' }));
-    return;
+const server = buildServer();
+server.listen({ port, host }).catch((error: unknown) => {
+  server.log.error({ code: 'server_start_failed' }, 'SketchTalk API failed to start');
+  process.exitCode = 1;
+  if (process.env.NODE_ENV === 'development') {
+    server.log.debug({ errorType: error instanceof Error ? error.name : 'unknown' }, 'Startup failure detail');
   }
-
-  response.writeHead(404, { 'content-type': 'application/problem+json' });
-  response.end(
-    JSON.stringify({
-      title: 'Not found',
-      status: 404,
-      detail: 'Product API routes will be added in the implementation plan.',
-    }),
-  );
-});
-
-server.listen(port, host, () => {
-  console.log(`SketchTalk API scaffold listening on http://127.0.0.1:${port}`);
 });

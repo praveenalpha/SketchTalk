@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, and creator-profile onboarding are complete; API foundation is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, and creator-profile onboarding are complete; API authentication boundary is implemented and awaiting review
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** The signed-in dashboard now saves an optional educator/developer/storyteller/other preference. The updated owner-only Firestore rules are published. Step 6.1 selects Fastify for the API; next, Step 6.2 will add Firebase Admin ID-token verification and consistent safe errors before any project endpoint is exposed.
+**Current focus:** Step 6.2 adds Firebase Admin ID-token verification to the Fastify API, server-generated request IDs, and safe problem responses. The code is ready for review; local API credentials remain in the developer environment and are not committed. After review, Step 6.3 will configure Firestore access for local development.
 
 ## MVP feature map
 
@@ -67,6 +67,8 @@ Each step is intended to be small enough to understand and review in one sitting
 
 - [x] **6.1 Select the API framework.** Compared Node's HTTP server, Express, and Fastify; selected Fastify and recorded ADR-011 before adding dependencies.
 - [ ] **6.2 Configure Firebase Admin and token verification.** Verify Firebase ID tokens at the API boundary; add safe error responses and request IDs.
+
+**Step 6.2 behavior and acceptance:** `GET /healthz` and `GET /v1/healthz` remain public. Every other `/v1/*` request requires `Authorization: Bearer <Firebase ID token>`; the API derives the UID only from the verified token. Missing/invalid credentials return a stable `401 application/problem+json`; missing Admin configuration or provider availability returns a safe `503`. All responses include a server-generated request ID, and tokens/provider messages are excluded from responses and logs. Local credentials and emulator settings are documented without committing secrets.
 - [ ] **6.3 Connect Firestore in local development.** Configure emulator/project selection and keep production credentials out of local files.
 - [ ] **6.4 Add API authorization helpers.** Derive the user UID from the verified token and centralize owner checks.
 - [ ] **7.1 Define shared project types.** Add resource types from the API contract without exposing Firestore document shapes to the browser.
@@ -162,4 +164,4 @@ These choices do not block the directory scaffold. They must be resolved at the 
 
 ## Scaffold note
 
-The initial workspace uses React 19.3, Vite 8, TypeScript 7, and Node.js 22.12+ as a starting toolchain. Vite's current guide lists Node.js 20.19+ or 22.12+ as its runtime floor. The local environment currently has no `node` executable, so no npm install, lockfile generation, build, or runtime check has been performed. Revisit dependency versions when Node is installed and record the resulting lockfile before adding features.
+The workspace uses React, Vite, TypeScript, and Node.js 22.12+ or later. The local environment currently has Node.js 26.13.1 and npm 11.20.0. Workspace typecheck/build passed in the prior QA sign-off; later code changes require their own review before being marked complete.

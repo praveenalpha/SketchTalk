@@ -19,7 +19,21 @@ The API does not expose provider API keys, direct database access, raw storage o
 - Resource IDs are opaque strings created by the server. Clients must not construct Firestore paths from them.
 - The API derives user identity from the verified Firebase token. Request bodies must not supply `ownerUid` as authorization.
 - Error responses use `application/problem+json` with a stable application `code`.
+- Every response includes a server-generated `X-Request-Id`; caller-supplied request IDs are ignored.
 - No endpoint accepts user-supplied provider credentials or executable scene markup.
+
+Problem responses include `type`, `title`, `status`, `code`, `detail`, and `requestId`. Authentication failures never include the rejected token or provider error text.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unauthorized",
+  "status": 401,
+  "code": "invalid_token",
+  "detail": "The bearer token is invalid or expired.",
+  "requestId": "f12b8ca7-1646-4851-9e63-f743cf79d041"
+}
+```
 
 ### Common headers
 
@@ -41,6 +55,7 @@ The key should be random, unique per deliberate generation action, and reused on
 
 - All `/v1` endpoints require a valid Firebase ID token except `GET /v1/healthz`.
 - API verifies token signature, issuer, audience, and expiry before reading request resources.
+- The API obtains the user UID only from the verified token. Firebase Admin uses Application Default Credentials and the configured Firebase project ID.
 - Every project, plan, review, generation, and artifact access performs an owner check against the authenticated UID.
 - A request for an ID belonging to another account returns `404 not_found` to avoid confirming that the resource exists.
 - CORS is restricted to the configured local, staging, and production web origins.
