@@ -1,3 +1,6 @@
+import { BrandMark } from './components/Brand';
+import { SignInPage } from './features/auth/SignInPage';
+
 const examples = [
   {
     type: 'A little story',
@@ -52,18 +55,6 @@ const steps = [
   },
 ];
 
-function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 36 36" fill="none">
-        <path d="M18 5.5c-5.2 0-9.4 4.2-9.4 9.4 0 3.7 2.1 6.8 5.2 8.4l-.6 5.2h9.6l-.6-5.2c3.1-1.6 5.2-4.7 5.2-8.4 0-5.2-4.2-9.4-9.4-9.4Z" fill="currentColor" />
-        <path d="M14.7 31.2h6.6M16.2 14.6l1.8-2.2 1.8 2.2M18 12.6v7.1" stroke="#FFFBF2" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M18 1.7v1.7M4.2 8.4l1.5.8M30.3 8.4l1.5-.8M3.5 20.1l1.7-.3M31 20.1l1.5.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    </span>
-  );
-}
-
 function FireflyIllustration() {
   return (
     <div className="pond-illustration" aria-hidden="true">
@@ -104,7 +95,7 @@ function ExampleIllustration({ scene }: { scene: string }) {
   );
 }
 
-export default function App() {
+function HomePage() {
   return (
     <div className="site-shell" id="top">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -253,4 +244,9 @@ export default function App() {
       </footer>
     </div>
   );
+}
+
+export default function App() {
+  if (window.location.pathname === '/sign-in') return <SignInPage />;
+  return <HomePage />;
 }

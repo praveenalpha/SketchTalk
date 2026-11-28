@@ -8,6 +8,7 @@ SketchTalk turns a written idea into a short narrated animated video. This repos
 - [Architecture](./ARCHITECTURE.md)
 - [Database design](./DATABASE_DESIGN.md)
 - [API contracts](./API_CONTRACTS.md)
+- [Authentication setup](./AUTHENTICATION_SETUP.md)
 - [Implementation plan](./IMPLEMENTATION_PLAN.md)
 - [Pipeline feasibility notes](./PIPELINE_AND_FEASIBILITY.md)
 
@@ -38,7 +39,7 @@ In separate terminals, the API shell can be started with `npm run dev:api`. The 
 | `npm run typecheck` | Type-check configured workspaces. |
 | `npm run build` | Build workspaces that define a build command. |
 
-Copy `.env.example` to `.env` only when you reach the Firebase setup step. Do not put real secrets in committed files. The current scaffold does not require credentials.
+Copy `.env.example` to `.env.local` when you configure Firebase; see [Authentication setup](./AUTHENTICATION_SETUP.md). Keep service-account credentials and OAuth client secrets out of `VITE_*` variables and committed files. The public home page works without Firebase values; Google sign-in stays disabled until the Firebase project is configured.
 
 ## Architecture assumptions
 

@@ -16,5 +16,8 @@
     "dev:api": "npm run dev --workspace @sketchtalk/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0"
   }
 }

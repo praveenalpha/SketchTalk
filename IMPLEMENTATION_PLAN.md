@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [ ] **Step 1 — Prepare the local development environment.** Install a supported Node.js/npm version, install workspace dependencies, and confirm the web/API shells start. No application behavior is added.
 
-**Current focus:** The public landing page is implemented and available in the local Vite preview; its page checklist remains incomplete until the user reviews it. To make the preview possible, Node.js 22.12, npm 10, and workspace dependencies have been installed. Steps 1.1–1.3 have been carried out, while API startup (1.4) is still pending. Keep the checkboxes open until the user reviews the work.
+**Current focus:** The public landing page is available in the local Vite preview, and Google sign-in UI/client wiring is in progress. Firebase setup instructions are in [AUTHENTICATION_SETUP.md](./AUTHENTICATION_SETUP.md). A Firebase project must be created and configured before the live Google handshake can be completed. Steps 4.1–4.2 remain unchecked until the user reviews the flow; sign-out, protected routes, and profile setup remain later steps.
 
 ## MVP feature map
 
