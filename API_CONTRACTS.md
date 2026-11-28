@@ -58,6 +58,7 @@ The key should be random, unique per deliberate generation action, and reused on
 - The API obtains the user UID only from the verified token. Firebase Admin uses Application Default Credentials and the configured Firebase project ID.
 - Every project, plan, review, generation, and artifact access performs an owner check against the authenticated UID.
 - A request for an ID belonging to another account returns `404 not_found` to avoid confirming that the resource exists.
+- API route handlers use `requireAuthenticatedUser(request)` to obtain the verified user and `requireResourceOwner(request, ownerUid)` after loading a resource. The owner helper returns the authenticated user on success and treats missing/malformed or foreign owner IDs as the same generic `404 not_found`.
 - CORS is restricted to the configured local, staging, and production web origins.
 - API keys for Gemini, TTS, and storage are only used by backend services.
 

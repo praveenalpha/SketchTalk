@@ -38,6 +38,8 @@ The API starts without a Firebase project ID so the public health routes remain 
 
 - Send Firebase client ID tokens as `Authorization: Bearer <token>`.
 - The API verifies the signature, issuer, audience, and expiration with Firebase Admin before attaching `request.user.uid`.
+- Route handlers should use `requireAuthenticatedUser(request)` and `requireResourceOwner(request, ownerUid)` from `src/auth/authorization.ts`; never trust an owner UID from request parameters or body as the caller's identity.
+- `requireResourceOwner` returns the authenticated user only when the loaded resource's stored owner UID matches the verified token UID. Missing or mismatched owner values return the same generic `404 not_found` response.
 - Token revocation is not checked on every request in this step; Firebase documents that a revocation check makes an additional Auth backend request.
 - Missing or invalid credentials return `401` using the `application/problem+json` response shape in [API_CONTRACTS.md](../../API_CONTRACTS.md).
 - Every response includes a server-generated `x-request-id`. Caller-supplied request IDs are ignored.
