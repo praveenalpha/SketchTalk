@@ -3,7 +3,7 @@
 **Status:** Architecture review draft  
 **Date:** November 28, 2026  
 **Scope:** Public web MVP  
-**Related documents:** [PRD](./PRD.md) · [Database Design](./DATABASE_DESIGN.md) · [API Contracts](./API_CONTRACTS.md) · [Architecture Options](./ARCHITECTURE_OPTIONS.md) · [Pipeline and Feasibility Spike](./PIPELINE_AND_FEASIBILITY.md) · [Love-story sample and storyboard](./samples/love-story/storyboard.md)
+**Related documents:** [PRD](./PRD.md) · [Database Design](./DATABASE_DESIGN.md) · [API Contracts](./API_CONTRACTS.md) · [Architecture Options](./ARCHITECTURE_OPTIONS.md) · [Pipeline and Feasibility Spike](./PIPELINE_AND_FEASIBILITY.md) · [Phase 5 Decision Record](./PHASE5_DECISIONS.md) · [Love-story sample and storyboard](./samples/love-story/storyboard.md)
 
 ## 1. Architecture summary
 
@@ -51,7 +51,7 @@ flowchart LR
     API --> TASKS[Cloud Tasks]
     TASKS -->|OIDC-authenticated task| WORKER[Private generation worker on Cloud Run]
     WORKER --> DB
-    WORKER --> TTS[Cloud Text-to-Speech]
+    WORKER --> TTS[Replaceable TTS adapter: Google or ElevenLabs]
     WORKER --> RENDER[Scene renderer + FFmpeg]
     WORKER --> STORE[(Private object storage)]
     API --> STORE
@@ -298,6 +298,7 @@ Do not record user content in routine logs. For support debugging, provide an ex
 | ADR-012 | Use Gemini 2.5 Flash-Lite for live brief review | Selected | Low-cost structured text review; paid service avoids product improvement use of submitted prompts, and server-side caps constrain spend |
 | ADR-013 | Use local mock by default and gated Gemini for live plan drafts | Selected for MVP | Allows end-to-end plan UI without provider cost; live generation is schema-validated, quota-limited, and separately acknowledged |
 | ADR-014 | Keep TTS behind a replaceable worker adapter; compare ElevenLabs and Google Cloud TTS | Proposed | Supports voice audition without binding the product to a vendor; no provider is active until audio, terms, limits, and spend controls are reviewed |
+| ADR-015 | Prototype Motion Canvas before choosing a renderer; retain Remotion as a comparison | Proposed | Motion Canvas fits structured 2D scenes and voiceover timing and is MIT licensed; render quality, memory, and performance remain unmeasured. See the [Phase 5 Decision Record](./PHASE5_DECISIONS.md). |
 
 ### ADR-011 — Fastify for the HTTP API
 

@@ -4,6 +4,8 @@
 **Date:** November 29, 2026
 **Related documents:** [PRD.md](./PRD.md) · [Architecture Options](./ARCHITECTURE_OPTIONS.md) · [Architecture Design](./ARCHITECTURE.md)
 
+Phase 5 comparison details and provisional decisions are maintained in [`PHASE5_DECISIONS.md`](./PHASE5_DECISIONS.md).
+
 **Cost direction update:** The user's strict zero-cost constraint is superseded. Prefer a low-cost, dependable public MVP with explicit spending controls.
 
 ## 1. Purpose

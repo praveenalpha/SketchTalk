@@ -13,10 +13,11 @@ SketchTalk turns a written idea into a short narrated animated video. This repos
 - [Implementation plan](./IMPLEMENTATION_PLAN.md)
 - [Project history and continuation handoff](./PROJECT_HANDOFF.md)
 - [Pipeline feasibility notes](./PIPELINE_AND_FEASIBILITY.md)
+- [Phase 5 decision record](./PHASE5_DECISIONS.md)
 
 ## Current status
 
-The public website, Google sign-in, protected dashboard, Firebase profile persistence, project CRUD, brief editing/review, and Phase 4 script/scene plan drafting, editing, versioning, and approval are implemented. The local mock planner is the default; live Gemini planning is separately gated and disabled unless configured. Phase 4 typecheck, build, schema, emulator API, and fake-provider quota/concurrency checks passed; browser editor interaction remains unverified because browser access is disabled in Work settings. Video rendering, narration, and downloads remain future phases. See the [implementation plan](./IMPLEMENTATION_PLAN.md) and [project handoff](./PROJECT_HANDOFF.md) for current status.
+The public website, Google sign-in, protected dashboard, Firebase profile persistence, project CRUD, brief editing/review, and Phase 4 script/scene plan drafting, editing, versioning, and approval are implemented. The local mock planner is the default; live Gemini planning is separately gated and disabled unless configured. Phase 4 typecheck, build, schema, emulator API, and fake-provider quota/concurrency checks passed; browser editor interaction remains unverified because browser access is disabled in Work settings. Phase 5 has TTS audition tooling and documented provisional choices, but no voice sample or renderer benchmark has been generated yet. Production rendering, narration, and downloads remain future steps. See the [implementation plan](./IMPLEMENTATION_PLAN.md), [Phase 5 decision record](./PHASE5_DECISIONS.md), and [project handoff](./PROJECT_HANDOFF.md) for current status.
 
 ## Local prerequisites
 
