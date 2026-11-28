@@ -4,17 +4,23 @@ import {
   getRedirectResult,
   signInWithPopup,
   signInWithRedirect,
+  signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getFirebaseAuth, getFirebaseWebSetup } from '../../lib/firebase';
+import { ensureUserProfile } from './userProfile';
 
 type AuthContextValue = {
   user: User | null;
   isLoading: boolean;
+  isSigningIn: boolean;
   isConfigured: boolean;
   signInError: string | null;
+  profileError: string | null;
   signInWithGoogle: () => Promise<void>;
+  retryProfile: () => Promise<void>;
+  signOut: () => Promise<void>;
   clearSignInError: () => void;
 };
 
@@ -55,7 +61,9 @@ function shouldUseRedirect(): boolean {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const { ready: isConfigured } = getFirebaseWebSetup();
 
   useEffect(() => {
@@ -65,17 +73,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (nextUser) => {
-        setUser(nextUser);
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (nextUser) setIsLoading(true);
+      setUser(nextUser);
+      setProfileError(null);
+      if (!nextUser) {
         setIsLoading(false);
-      },
-      () => {
-        setUser(null);
+        return;
+      }
+
+      try {
+        await ensureUserProfile(nextUser.uid);
+      } catch {
+        setProfileError('We could not prepare your saved profile. Check that Cloud Firestore is enabled and its security rules are published, then try again.');
+      } finally {
         setIsLoading(false);
-      },
-    );
+      }
+    }, () => {
+      setUser(null);
+      setProfileError('We could not restore your sign-in session. Please sign in again.');
+      setIsLoading(false);
+    });
 
     void getRedirectResult(auth).catch((error: unknown) => {
       setSignInError(friendlyAuthError(error));
@@ -86,9 +104,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = useCallback(async () => {
     setSignInError(null);
+    setIsSigningIn(true);
     const auth = getFirebaseAuth();
     if (!auth) {
       setSignInError('Google sign-in is not connected yet. Please try again later.');
+      setIsSigningIn(false);
       return;
     }
 
@@ -103,19 +123,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (error: unknown) {
       setSignInError(friendlyAuthError(error));
+    } finally {
+      setIsSigningIn(false);
     }
+  }, []);
+
+  const retryProfile = useCallback(async () => {
+    if (!user) return;
+    setIsLoading(true);
+    setProfileError(null);
+    try {
+      await ensureUserProfile(user.uid);
+    } catch {
+      setProfileError('We could not save your profile yet. Check that Cloud Firestore is enabled and its security rules are published, then try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user]);
+
+  const signOut = useCallback(async () => {
+    const auth = getFirebaseAuth();
+    if (!auth) return;
+    await firebaseSignOut(auth);
+    setProfileError(null);
+    setSignInError(null);
   }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       isLoading,
+      isSigningIn,
       isConfigured,
       signInError,
+      profileError,
       signInWithGoogle,
+      retryProfile,
+      signOut,
       clearSignInError: () => setSignInError(null),
     }),
-    [user, isLoading, isConfigured, signInError, signInWithGoogle],
+    [user, isLoading, isSigningIn, isConfigured, signInError, profileError, signInWithGoogle, retryProfile, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

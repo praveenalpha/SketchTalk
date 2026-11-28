@@ -1,10 +1,10 @@
 # SketchTalk — Firebase Authentication Setup
 
-**Status:** Google sign-in UI and client flow are implemented; a Firebase project is still required to complete the live sign-in handshake.
+**Status:** Google sign-in, a protected empty dashboard, and the Firestore user-profile write are implemented. The Firebase project needs Cloud Firestore enabled and the included security rules published before the first signed-in session can save its profile.
 
 ## Selected authentication path
 
-SketchTalk uses Firebase Authentication with Google as the MVP sign-in provider. The browser Firebase SDK manages the Google popup flow on desktop and a redirect flow on mobile. Firebase's `onAuthStateChanged` listener restores the signed-in user when the app reloads. The backend will later verify Firebase ID tokens; no backend authorization or project access is implemented by this step.
+SketchTalk uses Firebase Authentication with Google as the MVP sign-in provider. The browser Firebase SDK manages the Google popup flow on desktop and a redirect flow on mobile. Firebase's `onAuthStateChanged` listener restores the signed-in user when the app reloads. After authentication, the app creates or updates `users/{uid}` in Cloud Firestore with the profile fields defined in [DATABASE_DESIGN.md](./DATABASE_DESIGN.md). Google identity details remain in Firebase Authentication. The backend will later verify Firebase ID tokens; no backend authorization or project access is implemented by this step.
 
 ## Create and configure the Firebase project
 
@@ -13,7 +13,9 @@ Complete these steps in the Firebase Console using the Google account that shoul
 1. Create a Firebase project for SketchTalk and register a **Web app** (for example, `SketchTalk Web`). Google Analytics is optional for this MVP.
 2. In **Authentication → Sign-in method**, enable **Google** and select a support email.
 3. In **Authentication → Settings → Authorized domains**, confirm `localhost` is present and add `127.0.0.1` for the current local preview address. Add the production hostname when deployment is configured.
-4. Copy the web app configuration values into `apps/web/.env.local` (the Vite app workspace):
+4. Create a Cloud Firestore database for the project in **Firestore Database → Create database**. For the MVP, use production mode; the repository rules below allow only each signed-in user to read or write their own profile document.
+5. In **Firestore Database → Rules**, publish the contents of [`firestore.rules`](./firestore.rules). Do not use open test-mode rules.
+6. Copy the web app configuration values into `apps/web/.env.local` (the Vite app workspace):
 
 ```dotenv
 VITE_FIREBASE_API_KEY=your-web-app-api-key
@@ -22,7 +24,7 @@ VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_APP_ID=your-web-app-id
 ```
 
-5. Restart Vite after saving `.env.local`, then open `/sign-in` and choose **Continue with Google**.
+7. Restart Vite after saving `.env.local`, then open `/sign-in` and choose **Continue with Google**. A successful sign-in saves the profile and opens `/dashboard`.
 
 The values above are Firebase web-app configuration, which Firebase includes in the client bundle by design. They are not service-account credentials. Never put a service-account key, OAuth client secret, or other private credential in a `VITE_*` variable; Vite exposes those values to the browser. Keep `apps/web/.env.local` untracked.
 
@@ -30,9 +32,12 @@ The values above are Firebase web-app configuration, which Firebase includes in 
 
 - Missing Firebase values leave the Google button disabled and show a local setup message.
 - Desktop browsers use a Google sign-in popup; mobile browsers use a redirect and restore the result on return.
-- The app shows a signed-in confirmation after Firebase reports a user session.
+- The app creates or updates the authenticated user's `users/{uid}` profile document using a Firestore transaction.
+- `/dashboard` requires a signed-in Firebase user. Signed-out visitors are sent to `/sign-in`.
+- The dashboard shows the account identity, an empty-project state, and a sign-out action.
+- Firestore profile errors keep the user signed in and provide a retry action; project access remains unavailable until the profile write succeeds.
 - Popup cancellation, blocked popups, network errors, disabled Google provider, and unauthorized-domain errors receive user-facing messages.
-- Sign-out, protected dashboard routes, profile persistence, and API ID-token verification are later implementation steps.
+- API ID-token verification, profile preferences, project persistence, and account deletion remain later implementation steps.
 
 ## Official Firebase references
 

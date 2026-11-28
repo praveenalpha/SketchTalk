@@ -1,0 +1,36 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function hasProfileFields() {
+        return request.resource.data.keys().hasAll([
+          'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
+        ]) && request.resource.data.keys().hasOnly([
+          'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
+        ]);
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && hasProfileFields()
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.preferredLanguage == 'en'
+        && request.resource.data.accountState == 'active';
+      allow update: if isOwner()
+        && hasProfileFields()
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.preferredLanguage == resource.data.preferredLanguage
+        && request.resource.data.accountState == resource.data.accountState;
+      allow delete: if false;
+    }
+  }
+}

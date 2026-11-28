@@ -224,7 +224,7 @@ Any stage can move to `failed` with `failedStage`, `safeErrorCode`, `retryable`,
 ## 9. Security, privacy, and abuse controls
 
 - Verify Firebase ID token on API endpoints and check project ownership server-side.
-- Deny direct client access to privileged collections if all app data operations go through the API; if direct Firestore client reads are later introduced, deploy strict owner-based Firestore rules and test them. Admin SDK requests bypass Firestore Security Rules, so API authorization remains mandatory.
+- The web client may read and transactionally create/update only the signed-in user's allowlisted `users/{uid}` profile fields under [`firestore.rules`](./firestore.rules). All project and privileged data remains API-only. Admin SDK requests bypass Firestore Security Rules, so API authorization remains mandatory.
 - Use least-privilege service identities for API, task dispatcher, worker, and storage. Worker is private and only accepts authenticated task invocations.
 - Keep Gemini, TTS, and object-store credentials in managed secrets; rotate without code changes.
 - Validate all input sizes and supported durations; limit max description length and scene count.

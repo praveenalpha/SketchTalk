@@ -1,5 +1,8 @@
+import { useEffect } from 'react';
 import { BrandMark } from './components/Brand';
 import { SignInPage } from './features/auth/SignInPage';
+import { useAuth } from './features/auth/AuthProvider';
+import { DashboardPage } from './features/dashboard/DashboardPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 
 const examples = [
@@ -248,7 +251,22 @@ function HomePage() {
 }
 
 export default function App() {
-  if (window.location.pathname === '/sign-in') return <SignInPage />;
-  if (window.location.pathname === '/privacy') return <PrivacyPage />;
+  const { user, isLoading } = useAuth();
+  const pathname = window.location.pathname;
+
+  useEffect(() => {
+    if (pathname === '/dashboard' && !isLoading && !user) {
+      window.location.replace('/sign-in');
+    }
+  }, [pathname, isLoading, user]);
+
+  if (pathname === '/sign-in') return <SignInPage />;
+  if (pathname === '/privacy') return <PrivacyPage />;
+  if (pathname === '/dashboard') {
+    if (isLoading || !user) {
+      return <main className="dashboard-loading" aria-live="polite">Opening your studio…</main>;
+    }
+    return <DashboardPage />;
+  }
   return <HomePage />;
 }

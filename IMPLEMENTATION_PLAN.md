@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Scaffold created; product features not implemented  
+**Status:** Scaffold and public/auth shell implemented; account dashboard and profile persistence in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [ ] **Step 1 — Prepare the local development environment.** Install a supported Node.js/npm version, install workspace dependencies, and confirm the web/API shells start. No application behavior is added.
 
-**Current focus:** The public landing page is available in the local Vite preview, and Google sign-in UI/client wiring is in progress. Firebase setup instructions are in [AUTHENTICATION_SETUP.md](./AUTHENTICATION_SETUP.md). A Firebase project must be created and configured before the live Google handshake can be completed. Steps 4.1–4.2 remain unchecked until the user reviews the flow; sign-out, protected routes, and profile setup remain later steps.
+**Current focus:** Google sign-in now ensures the minimal `users/{uid}` Firestore profile, then routes signed-in users to a protected empty dashboard. Sign-out is available there. Publish the owner-only rules from [firestore.rules](./firestore.rules) in Firebase Console and confirm the Firestore database is enabled before the first live profile write. This slice is ready for user review; the related steps 4.3, 4.4, and 8.1 remain unchecked until review. Project CRUD and backend token verification are later steps.
 
 ## MVP feature map
 

@@ -24,10 +24,17 @@ export function PrivacyPage() {
           </p>
         </section>
 
+        <section aria-labelledby="privacy-profile-title">
+          <h2 id="privacy-profile-title">Your SketchTalk profile</h2>
+          <p>
+            After sign-in, SketchTalk stores a small profile document in Cloud Firestore under your Firebase user ID. It contains a schema version, account state, preferred language, and creation/update timestamps. Your Google name, email, and profile photo stay in Firebase Authentication and are not copied into that Firestore document.
+          </p>
+        </section>
+
         <section aria-labelledby="privacy-current-title">
           <h2 id="privacy-current-title">What this preview does</h2>
           <p>
-            The current preview provides the public landing page and Google sign-in. Project saving, AI review, video generation, and video storage are not available yet, so this version does not accept or process a video prompt.
+            The current preview provides the public landing page, Google sign-in, and an empty creator dashboard. Project saving, AI review, video generation, and video storage are not available yet, so this version does not accept or process a video prompt.
           </p>
         </section>
 

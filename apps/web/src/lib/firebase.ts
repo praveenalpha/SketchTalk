@@ -1,5 +1,6 @@
-import { getApp, getApps, initializeApp, type FirebaseOptions } from 'firebase/app';
+import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 
 const requiredEnvironment = {
   apiKey: 'VITE_FIREBASE_API_KEY',
@@ -33,10 +34,19 @@ export function getFirebaseWebSetup(): FirebaseWebSetup {
   };
 }
 
-export function getFirebaseAuth(): Auth | null {
+export function getFirebaseApp(): FirebaseApp | null {
   const setup = getFirebaseWebSetup();
   if (!setup.ready) return null;
 
-  const app = getApps().length > 0 ? getApp() : initializeApp(setup.config);
-  return getAuth(app);
+  return getApps().length > 0 ? getApp() : initializeApp(setup.config);
+}
+
+export function getFirebaseAuth(): Auth | null {
+  const app = getFirebaseApp();
+  return app ? getAuth(app) : null;
+}
+
+export function getFirebaseFirestore(): Firestore | null {
+  const app = getFirebaseApp();
+  return app ? getFirestore(app) : null;
 }

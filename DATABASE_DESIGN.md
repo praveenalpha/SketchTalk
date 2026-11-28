@@ -71,8 +71,8 @@ One small application profile/preferences record. Firebase Authentication remain
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `schemaVersion` | number | Yes | Starts at `1`; used for data migrations. |
-| `createdAt` | Timestamp | Yes | Set by server on first sign-in. |
-| `updatedAt` | Timestamp | Yes | Server timestamp. |
+| `createdAt` | Timestamp | Yes | Set with Firestore `serverTimestamp()` on first sign-in and preserved on later updates. |
+| `updatedAt` | Timestamp | Yes | Refreshed with Firestore `serverTimestamp()` when the profile is ensured. |
 | `preferredVoiceId` | string | No | Optional UI default; must be from server-side allowlist. |
 | `preferredLanguage` | string | Yes | MVP default `en`. |
 | `accountState` | string enum | Yes | `active`, `deletion_requested`, `deleted`. |
@@ -318,9 +318,9 @@ Update quota reservation and generation creation atomically. Release or settle t
 
 Proposed MVP pattern: the browser reads/writes application data only through the backend API. The API verifies Firebase ID tokens, derives the UID from the verified token, and performs owner checks before Firestore Admin SDK operations. This makes quota/cost enforcement and state transitions consistent.
 
-If this pattern is used, Firestore client rules should deny all direct document reads/writes. The Admin SDK bypasses Firestore Security Rules, so server-side ownership checks are mandatory for every operation. Do not rely on a hidden project ID as authorization.
+If this pattern is used, Firestore client rules should deny all direct project document reads/writes. The only current direct-client exception is the minimal `users/{uid}` profile document, protected by the field allowlist in [`firestore.rules`](./firestore.rules). The Admin SDK bypasses Firestore Security Rules, so server-side ownership checks are mandatory for every API operation. Do not rely on a hidden project ID as authorization.
 
-If direct browser reads (for example, live generation updates) are later added, add strict rules scoped to `users/{uid}` and make writable fields narrowly allowlisted. Do not allow the client to modify `workflowStage`, `ownerUid`, approval metadata, generation status, usage, costs, or artifact keys.
+If direct browser reads (for example, live generation updates) are later added, add separate strict rules scoped to the relevant resource and make writable fields narrowly allowlisted. Do not allow the client to modify `workflowStage`, `ownerUid`, approval metadata, generation status, usage, costs, or artifact keys.
 
 ### Storage
 

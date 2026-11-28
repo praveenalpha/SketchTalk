@@ -1,6 +1,6 @@
 import { Brand } from '../../components/Brand';
-import { useAuth } from './AuthProvider';
 import { useEffect } from 'react';
+import { useAuth } from './AuthProvider';
 import './auth.css';
 
 function SignInIllustration() {
@@ -21,7 +21,7 @@ function SignInIllustration() {
 }
 
 export function SignInPage() {
-  const { user, isLoading, isConfigured, signInError, signInWithGoogle, clearSignInError } = useAuth();
+  const { user, isLoading, isSigningIn, isConfigured, signInError, profileError, signInWithGoogle, retryProfile, clearSignInError } = useAuth();
   const greetingName = user?.displayName?.split(' ')[0] ?? 'there';
 
   useEffect(() => {
@@ -30,6 +30,10 @@ export function SignInPage() {
       document.title = 'SketchTalk — Turn ideas into animated stories';
     };
   }, []);
+
+  useEffect(() => {
+    if (user && !isLoading && !profileError) window.location.replace('/dashboard');
+  }, [user, isLoading, profileError]);
 
   return (
     <main className="signin-page">
@@ -59,7 +63,16 @@ export function SignInPage() {
                   <div><strong>{user.displayName ?? 'Google account'}</strong><small>{user.email}</small></div>
                   <i aria-hidden="true">✓</i>
                 </div>
-                <a className="button button-primary button-large signin-return-button" href="/">Back to SketchTalk <span aria-hidden="true">→</span></a>
+                {profileError ? (
+                  <div className="signin-error" role="alert">
+                    <p>{profileError}</p>
+                    <button className="signin-retry-profile" type="button" onClick={() => void retryProfile()} disabled={isLoading}>
+                      {isLoading ? 'Saving profile…' : 'Retry profile setup'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="signin-profile-note" role="status">Saving your SketchTalk profile…</p>
+                )}
               </div>
             ) : (
               <>
@@ -86,12 +99,12 @@ export function SignInPage() {
                   className="google-signin-button"
                   type="button"
                   onClick={() => void signInWithGoogle()}
-                  disabled={!isConfigured || isLoading}
-                  aria-busy={isLoading}
+                  disabled={!isConfigured || isLoading || isSigningIn}
+                  aria-busy={isSigningIn || isLoading}
                 >
-                  {isLoading ? <span className="signin-spinner" aria-hidden="true" /> : <span className="google-g" aria-hidden="true">G</span>}
-                  {isLoading ? 'Checking your account…' : 'Continue with Google'}
-                  {!isLoading && <span className="google-button-arrow" aria-hidden="true">↗</span>}
+                  {isSigningIn || isLoading ? <span className="signin-spinner" aria-hidden="true" /> : <span className="google-g" aria-hidden="true">G</span>}
+                  {isSigningIn ? 'Opening Google…' : isLoading ? 'Checking your account…' : 'Continue with Google'}
+                  {!isSigningIn && !isLoading && <span className="google-button-arrow" aria-hidden="true">↗</span>}
                 </button>
 
                 <div className="signin-divider"><span>PRIVATE BY DESIGN</span></div>
