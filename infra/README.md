@@ -1,5 +1,5 @@
 # Infrastructure placeholders
 
-Firebase rules currently deny all direct browser reads and writes. The planned API uses trusted server credentials and performs authentication and owner checks itself. Do not relax these rules without implementing and reviewing the corresponding authorization path.
+The Firebase CLI rules allow the signed-in owner to read and update only their allowlisted `users/{uid}` profile, matching the already-published profile rules. Project and workflow documents remain denied to direct browser access. The API uses the Admin SDK, which bypasses Firestore Rules; every API endpoint must perform explicit authentication and owner checks.
 
-Cloud Run, Cloud Tasks, object storage, production projects, and secrets are intentionally not provisioned in the scaffold. They will be introduced in the implementation plan after provider and cost decisions are reviewed.
+Cloud Run, Cloud Tasks, object storage, production projects, and secrets are intentionally not provisioned. The local emulator suite uses the `demo-sketchtalk-local` project ID and does not need production credentials.

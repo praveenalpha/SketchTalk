@@ -40,7 +40,9 @@ In a separate terminal, the API can be started with `npm run dev:api`. The gener
 | `npm run typecheck` | Type-check configured workspaces. |
 | `npm run build` | Build workspaces that define a build command. |
 
-Copy `.env.example` to `.env.local` when you configure Firebase; see [Authentication setup](./AUTHENTICATION_SETUP.md). Keep service-account credentials and OAuth client secrets out of `VITE_*` variables and committed files. The public home page works without Firebase values; Google sign-in stays disabled until the Firebase project is configured.
+Copy `.env.example` to `apps/web/.env.local` when configuring a real Firebase web app; see [Authentication setup](./AUTHENTICATION_SETUP.md). Keep service-account credentials and OAuth client secrets out of `VITE_*` variables and committed files. The public home page works without Firebase values; Google sign-in stays disabled until the Firebase project is configured.
+
+For isolated local auth and Firestore data, use the [Firebase Emulator setup](./apps/api/README.md#local-firebase-emulator-setup). The emulator project uses `demo-sketchtalk-local` and does not need production credentials.
 
 ## Architecture assumptions
 

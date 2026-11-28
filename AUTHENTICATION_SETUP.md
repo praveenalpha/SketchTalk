@@ -4,7 +4,7 @@
 
 ## Selected authentication path
 
-SketchTalk uses Firebase Authentication with Google as the MVP sign-in provider. The browser Firebase SDK manages the Google popup flow on desktop and a redirect flow on mobile. Firebase's `onAuthStateChanged` listener restores the signed-in user when the app reloads. After authentication, the app creates or updates `users/{uid}` in Cloud Firestore with the profile fields defined in [DATABASE_DESIGN.md](./DATABASE_DESIGN.md). Google identity details remain in Firebase Authentication. The optional `creatorType` preference can be changed by its owner. The backend will later verify Firebase ID tokens; no backend authorization or project access is implemented by this step.
+SketchTalk uses Firebase Authentication with Google as the MVP sign-in provider. The browser Firebase SDK manages the Google popup flow on desktop and a redirect flow on mobile. Firebase's `onAuthStateChanged` listener restores the signed-in user when the app reloads. After authentication, the app creates or updates `users/{uid}` in Cloud Firestore with the profile fields defined in [DATABASE_DESIGN.md](./DATABASE_DESIGN.md). Google identity details remain in Firebase Authentication. The optional `creatorType` preference can be changed by its owner. The API now verifies Firebase ID tokens at its boundary; project endpoints and owner authorization are still planned.
 
 ## Create and configure the Firebase project
 
@@ -38,7 +38,11 @@ The values above are Firebase web-app configuration, which Firebase includes in 
 - The dashboard invites first-time users to choose educator, developer, storyteller, or other; the preference can be skipped and changed later.
 - Firestore profile errors keep the user signed in and provide a retry action; project access remains unavailable until the profile write succeeds.
 - Popup cancellation, blocked popups, network errors, disabled Google provider, and unauthorized-domain errors receive user-facing messages.
-- API ID-token verification, project persistence, and account deletion remain later implementation steps.
+- Project persistence and account deletion remain later implementation steps.
+
+## Local emulator option
+
+To test sign-in and profile persistence without writing to the live Firebase project, follow the [API Emulator setup](./apps/api/README.md#local-firebase-emulator-setup). It starts Auth and Firestore with the demo project `demo-sketchtalk-local`; copy `apps/web/.env.emulator.example` to `apps/web/.env.local` to enable the web SDK emulator connections. Emulator data is separate from the production Firebase project.
 
 ## Official Firebase references
 

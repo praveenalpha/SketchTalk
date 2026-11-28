@@ -2,8 +2,46 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The application API owns Firestore access. Keep direct client access
-    // denied until a later, explicit security design enables a scoped path.
+    match /users/{userId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function hasProfileFields() {
+        return request.resource.data.keys().hasAll([
+          'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
+        ]) && (
+          request.resource.data.keys().hasOnly([
+            'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState'
+          ]) || (
+            request.resource.data.keys().hasOnly([
+              'schemaVersion', 'createdAt', 'updatedAt', 'preferredLanguage', 'accountState', 'creatorType'
+            ])
+            && request.resource.data.creatorType in ['educator', 'developer', 'storyteller', 'other']
+          )
+        );
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && hasProfileFields()
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.preferredLanguage == 'en'
+        && request.resource.data.accountState == 'active';
+      allow update: if isOwner()
+        && hasProfileFields()
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.preferredLanguage == resource.data.preferredLanguage
+        && request.resource.data.accountState == resource.data.accountState;
+      allow delete: if false;
+    }
+
+    // Project and workflow data is API-only. Admin SDK access bypasses rules;
+    // the API must enforce authenticated ownership on every operation.
     match /{document=**} {
       allow read, write: if false;
     }

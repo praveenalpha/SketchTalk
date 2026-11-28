@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 
 const requiredEnvironment = {
   apiKey: 'VITE_FIREBASE_API_KEY',
@@ -43,10 +43,27 @@ export function getFirebaseApp(): FirebaseApp | null {
 
 export function getFirebaseAuth(): Auth | null {
   const app = getFirebaseApp();
-  return app ? getAuth(app) : null;
+  if (!app) return null;
+
+  const auth = getAuth(app);
+  if (import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' && !authEmulatorConnected) {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    authEmulatorConnected = true;
+  }
+  return auth;
 }
 
 export function getFirebaseFirestore(): Firestore | null {
   const app = getFirebaseApp();
-  return app ? getFirestore(app) : null;
+  if (!app) return null;
+
+  const firestore = getFirestore(app);
+  if (import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' && !firestoreEmulatorConnected) {
+    connectFirestoreEmulator(firestore, '127.0.0.1', 8080);
+    firestoreEmulatorConnected = true;
+  }
+  return firestore;
 }
+
+let authEmulatorConnected = false;
+let firestoreEmulatorConnected = false;

@@ -59,6 +59,7 @@ See [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Architecture Options](.
 12. QA reported a green typecheck/build for the earlier application state and signed off on the landing/auth/profile/dashboard onboarding work. QA noted that project creation and video generation were still future work.
 13. Selected Fastify for the API foundation (ADR-011). Current API framework is Fastify 5.
 14. Implemented the Firebase Admin ID-token boundary, safe problem responses, request IDs, and API local setup notes. A QA follow-up narrowed the public health exemption to `GET` only, fixed a TypeScript `unknown` error, and made the server entrypoint import-safe for in-process Fastify checks.
+15. Added local Firebase Auth/Firestore Emulator configuration with a demo project ID, Admin Firestore client helper, opt-in web emulator wiring, and safe example environment files. Step 6.3 is implemented and awaiting review; the emulator has not yet been started in this environment.
 
 ### Important implementation limits
 
@@ -90,22 +91,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Steps 0 and 1 (scaffold and local environment): complete.
 - Public web experience and account flow through creator profile onboarding: complete and previously QA signed off.
 - Step 6.1 (choose Fastify): complete.
-- Step 6.2 (Firebase Admin token verification and API errors): implemented, QA blockers fixed, checks pass, awaiting user review.
-- Step 6.3 (Firestore access for local API development): next, but start it only after the user reviews Step 6.2 per the agreed one-step-at-a-time process.
+- Step 6.2 (Firebase Admin token verification and API errors): implemented, QA blockers fixed, checks pass, valid-token verification still unverified; awaiting user review.
+- Step 6.3 (Firestore access for local API development): implemented and awaiting user review; local emulator runtime/sign-in validation remains to be done.
 - Project APIs and every later workflow feature: planned, not implemented.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `a742ef7` (`docs: add project continuity handoff`). It includes the framework decision, Firebase token boundary, and project handoff. These later commits are local and still need to be pushed:
-
-| Commit | Change | Remote status at handoff |
-| --- | --- | --- |
-| `354fcbe` | `fix(api): enforce method-specific health auth` | Local only; push failed due to missing GitHub HTTPS credentials |
-| `f3bf364` | `docs: refresh QA handoff checkpoint` | Local only; push failed due to missing GitHub HTTPS credentials |
-
-The previous remote checkpoint had been `64add55` (`feat(profile): add optional creator type onboarding`). The working tree was clean after the latest QA follow-up commit; `main` was two commits ahead of the latest observed `origin/main` when this status correction was prepared. This documentation correction will add one more local commit to push.
+The latest observed `origin/main` is `7765b31` (`docs: update handoff with published checkpoint`). It includes the API auth QA fix and the project handoff. The Step 6.3 emulator implementation in this checkpoint is the next local commit and still needs to be pushed after review. Earlier commits `3bcf23c`, `d89cb5e`, `a742ef7`, `354fcbe`, `f3bf364`, and `7765b31` are present in the current remote tracking history.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -114,7 +108,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains `354fcbe` and `f3bf364`. Do not reset or force-push; the local branch is simply ahead of the last known remote checkpoint.
+Verify the remote branch contains the Step 6.3 implementation commit after it is reviewed and pushed. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -123,14 +117,14 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 1. Sign in to the ChatGPT Business account/workspace in the desktop app.
 2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
-4. Confirm the checked-out branch and latest commit. If cloning before the pending push is resolved, the remote will not contain the QA fix (`354fcbe`) or this latest handoff refresh yet.
+4. Confirm the checked-out branch and latest commit. If cloning before the Step 6.3 changes are pushed, the remote will contain the Step 6.2 QA fixes but not local emulator configuration.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Review Step 6.2 before proceeding to Step 6.3. Ask the assistant to continue from the current checkpoint and follow the one-step-at-a-time process.
+6. Review Step 6.3, then launch the local emulators and validate web profile persistence plus Firebase token verification. Ask the assistant to continue from the current checkpoint and follow the one-step-at-a-time process.
 
 ## 8. Immediate next actions
 
-1. Review the Step 6.2 code in `apps/api/src/server.ts`, `apps/api/src/auth/verifyFirebaseToken.ts`, and `apps/api/README.md`.
-2. Run the repository typecheck/build when the user asks for verification; update the implementation plan based on the result and review.
-3. Publish the local commits and handoff document to GitHub once GitHub authentication is available.
-4. After Step 6.2 review, take up Step 6.3: local Firestore emulator/project configuration without exposing production credentials.
+1. Review Step 6.3 configuration in `firebase.json`, the web Firebase client, and `apps/api/src/firebase/`.
+2. Install the Firebase CLI and Java if needed, then start Auth/Firestore using the demo project and validate the local flow.
+3. Verify a valid emulator-issued ID token and UID propagation to the API before marking Step 6.2 complete.
+4. Review and push the Step 6.3 commit after GitHub authentication is available.
 

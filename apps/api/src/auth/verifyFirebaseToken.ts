@@ -1,6 +1,6 @@
-import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import { ApiError } from '../errors.js';
+import { getFirebaseAdminApp } from '../firebase/adminApp.js';
 
 export type AuthenticatedUser = {
   uid: string;
@@ -25,41 +25,10 @@ const unavailableCodes = new Set([
   'auth/network-request-failed',
 ]);
 
-let adminAuth: ReturnType<typeof getAuth> | undefined;
-
-function getFirebaseAdminAuth(): ReturnType<typeof getAuth> {
-  if (adminAuth) return adminAuth;
-
-  const projectId = process.env.FIREBASE_PROJECT_ID?.trim()
-    || process.env.GOOGLE_CLOUD_PROJECT?.trim();
-  if (!projectId) {
-    throw new ApiError(
-      503,
-      'firebase_auth_unavailable',
-      'Authentication unavailable',
-      'The authentication service is not configured.',
-    );
-  }
-
-  try {
-    const app = getApps().find((candidate) => candidate.name === '[DEFAULT]')
-      ?? initializeApp({ credential: applicationDefault(), projectId });
-    adminAuth = getAuth(app);
-    return adminAuth;
-  } catch {
-    throw new ApiError(
-      503,
-      'firebase_auth_unavailable',
-      'Authentication unavailable',
-      'The authentication service is not configured.',
-    );
-  }
-}
-
 export async function verifyFirebaseIdToken(idToken: string): Promise<AuthenticatedUser> {
   let decodedToken: DecodedIdToken;
   try {
-    decodedToken = await getFirebaseAdminAuth().verifyIdToken(idToken);
+    decodedToken = await getAuth(getFirebaseAdminApp()).verifyIdToken(idToken);
   } catch (error) {
     if (error instanceof ApiError) throw error;
 
