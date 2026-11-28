@@ -46,4 +46,4 @@ Score each from 1 (poor) to 5 (excellent). Listen on the same headphones/device 
 
 ## Current API seam
 
-The worker contains a server-only ElevenLabs adapter that calls its timestamped text-to-speech endpoint. It accepts an injected `fetch` for later isolated verification, returns audio bytes plus validated character timing when supplied, and exposes only safe error codes. It is not wired into the inactive generation worker and is not called by the app. Keep the local/mock path as the default until the provider and voice are selected and spending controls are in place.
+The worker contains a server-only ElevenLabs adapter that calls its timestamped text-to-speech endpoint. It accepts an injected `fetch` for isolated verification, returns audio bytes plus validated character timing when supplied, and exposes safe error metadata including whether retry could duplicate charges. It is not wired into the generation worker and is not called by the app. Keep the local/mock path as the default until the provider and voice are selected and spending controls are in place.

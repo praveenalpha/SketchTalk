@@ -14,6 +14,7 @@
 - Prior code review fixes are committed as `4250345`; prior scene schema checkpoint `a9ef2fe` is included in current history. Check `git status` and `git log` for the Phase 4 batch commit before continuing.
 - Earlier review-flow combined QA and browser checks remain open. The cleanup worker needs scheduling, and generated media needs an object-storage cleanup adapter before production use.
 - Phase 5 has started: `samples/voice-evaluation.md` defines repeatable English story, technical pronunciation, and number/punctuation auditions. `apps/worker/src/narration/` contains a disconnected server-side TTS provider contract and ElevenLabs timestamped-speech adapter. No ElevenLabs key is configured and no provider request was sent. Google Cloud TTS vs ElevenLabs, voice IDs, terms, and cost remain open pending listening comparison.
+- TTS static review follow-up: errors now distinguish safe retries from never-retry and outcome-uncertain cases, with explicit possible-billing risk for timeouts/ambiguous provider success. Alignment is omitted when invalid and is now length-capped, chronologically ordered, non-reversed, and limited to 600 seconds. Keep automatic retries disabled for uncertain results unless durable idempotency/deduplication is added.
 
 This file is the portable continuity record. The product documents linked below remain the detailed source of truth for requirements, architecture, database shape, and API behavior. Do not put passwords, OAuth secrets, service-account JSON, or other credentials in this document or the repository.
 

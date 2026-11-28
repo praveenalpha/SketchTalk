@@ -29,8 +29,16 @@ export type TtsProviderErrorCode =
   | 'tts_provider_unavailable'
   | 'tts_provider_timeout';
 
+export type TtsRetryDisposition = 'never' | 'safe' | 'uncertain';
+export type TtsBillingRisk = 'none' | 'possible' | 'confirmed';
+
 export class TtsProviderError extends Error {
-  constructor(readonly code: TtsProviderErrorCode, message: string, readonly retryable: boolean) {
+  constructor(
+    readonly code: TtsProviderErrorCode,
+    message: string,
+    readonly retryDisposition: TtsRetryDisposition,
+    readonly billingRisk: TtsBillingRisk,
+  ) {
     super(message);
     this.name = 'TtsProviderError';
   }
