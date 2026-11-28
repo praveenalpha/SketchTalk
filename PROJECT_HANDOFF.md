@@ -59,7 +59,7 @@ See [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Architecture Options](.
 12. QA reported a green typecheck/build for the earlier application state and signed off on the landing/auth/profile/dashboard onboarding work. QA noted that project creation and video generation were still future work.
 13. Selected Fastify for the API foundation (ADR-011). Current API framework is Fastify 5.
 14. Implemented the Firebase Admin ID-token boundary, safe problem responses, request IDs, and API local setup notes. A QA follow-up narrowed the public health exemption to `GET` only, fixed a TypeScript `unknown` error, and made the server entrypoint import-safe for in-process Fastify checks.
-15. Added local Firebase Auth/Firestore Emulator configuration with a demo project ID, Admin Firestore client helper, opt-in web emulator wiring, and safe example environment files. Step 6.3 is implemented and awaiting review; the emulator has not yet been started in this environment.
+15. Added local Firebase Auth/Firestore Emulator configuration with a demo project ID, Admin Firestore client helper, opt-in web emulator wiring, and safe example environment files. During runtime setup, found and fixed a port collision by assigning API port 8081 while Firestore remains on 8080. Emulators, web app, and API are running locally. Typecheck/build pass. An emulator-issued token passed the API boundary and its UID was observed in a temporary in-process route; Firestore emulator REST accepted owner profile creation and read with the same UID (200/200). Browser-driven Google sign-in and the actual web SDK `ensureUserProfile` call remain untested.
 
 ### Important implementation limits
 
@@ -68,8 +68,8 @@ See [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Architecture Options](.
 - Firebase Admin uses Application Default Credentials. No credential file should be committed. Protected API requests need the correct Firebase project ID and Admin credentials at runtime.
 - The Admin verification call does not check token revocation on every request in this step.
 - Step 6.2 has not been user-reviewed or marked complete in the implementation plan.
-- After the QA follow-up, `npm run typecheck` and `npm run build` both passed. Fastify injection verified public GET health routes and 401 protection for `POST /v1/healthz` and a protected unknown route. The web build has a Vite warning that one minified client chunk exceeds 500 kB.
-- A valid Firebase token and UID propagation remain unverified because this environment has no Firebase Admin credentials or Auth Emulator configured, and no protected product endpoint exists yet. The `tsx watch` dev command could not start in this sandbox because its IPC pipe returned `EPERM`; in-process Fastify injection was available for the focused route checks.
+- After the QA follow-up and emulator configuration, `npm run typecheck` and `npm run build` passed. Fastify injection verified public GET health routes and 401 protection for `POST /v1/healthz` and a protected unknown route. A valid emulator token was accepted, and UID propagation was verified in a temporary in-process protected route. Firestore emulator owner profile create/read requests returned 200. The web build has a Vite warning that one minified client chunk exceeds 500 kB.
+- Browser-driven Google sign-in and the actual browser SDK profile save remain unverified; REST calls confirmed emulator auth token acceptance and Firestore rules/data access. No protected product endpoint exists yet. The `tsx watch` dev command originally hit sandbox IPC EPERM; it now runs with the regular Node watch mode.
 
 ## 4. Repository map
 
@@ -91,8 +91,8 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Steps 0 and 1 (scaffold and local environment): complete.
 - Public web experience and account flow through creator profile onboarding: complete and previously QA signed off.
 - Step 6.1 (choose Fastify): complete.
-- Step 6.2 (Firebase Admin token verification and API errors): implemented, QA blockers fixed, checks pass, valid-token verification still unverified; awaiting user review.
-- Step 6.3 (Firestore access for local API development): implemented and awaiting user review; local emulator runtime/sign-in validation remains to be done.
+- Step 6.2 (Firebase Admin token verification and API errors): implemented, QA blockers fixed; emulator token and UID propagation verified; awaiting user review.
+- Step 6.3 (Firestore access for local API development): implemented; emulator available, owner profile create/read verified through REST; browser Google sign-in still needs a manual UI check; awaiting user review.
 - Project APIs and every later workflow feature: planned, not implemented.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.

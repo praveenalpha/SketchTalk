@@ -36,7 +36,7 @@ In a separate terminal, the API can be started with `npm run dev:api`. The gener
 | Command | Purpose |
 | --- | --- |
 | `npm run dev:web` | Start the web shell on Vite's local development server. |
-| `npm run dev:api` | Start the Fastify API on port 8080. |
+| `npm run dev:api` | Start the Fastify API on port 8081 (Firestore emulator uses 8080). |
 | `npm run typecheck` | Type-check configured workspaces. |
 | `npm run build` | Build workspaces that define a build command. |
 

@@ -114,7 +114,7 @@ export function buildServer(): FastifyInstance {
 }
 
 export async function startServer(): Promise<void> {
-  const port = Number(process.env.PORT ?? 8080);
+  const port = Number(process.env.PORT ?? 8081);
   const host = process.env.HOST ?? '0.0.0.0';
   const server = buildServer();
 

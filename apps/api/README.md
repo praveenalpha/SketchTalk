@@ -4,7 +4,7 @@ The API uses Fastify and Firebase Admin. All `/v1/*` routes require a verified F
 
 ## Local Firebase Emulator setup
 
-Local development uses a demo project ID so the app cannot accidentally access a live Firebase project. The Firebase CLI configuration starts Authentication and Firestore emulators on `127.0.0.1:9099` and `127.0.0.1:8080`.
+Local development uses a demo project ID so the app cannot accidentally access a live Firebase project. The Firebase CLI configuration starts Authentication and Firestore emulators on `127.0.0.1:9099` and `127.0.0.1:8080`. The API listens on `127.0.0.1:8081` locally to avoid the Firestore emulator's port.
 
 1. Install Java 21 or newer and the [Firebase CLI](https://firebase.google.com/docs/cli) if they are not already installed; for the CLI, use `npm install --global firebase-tools`.
 2. In the repository root, copy `.env.api.example` to `.env.api.local`.
@@ -12,7 +12,7 @@ Local development uses a demo project ID so the app cannot accidentally access a
 4. Start the emulators with `npm run emulators`.
 5. In separate terminals, run `npm run dev:api` and `npm run dev:web`.
 
-The API loads `.env.api.local` using Node's `--env-file-if-exists`; this file is ignored by Git. The web SDK connects to the local Auth and Firestore emulators only when `VITE_USE_FIREBASE_EMULATORS=true`. The API Admin SDK connects to them through `FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`. All three Firebase project ID values must remain `demo-sketchtalk-local`.
+The API loads `.env.api.local` using Node's `--env-file-if-exists`; this file is ignored by Git. Set `PORT=8081` in it (the API default is also 8081). The web SDK connects to the local Auth and Firestore emulators only when `VITE_USE_FIREBASE_EMULATORS=true`. The API Admin SDK connects to them through `FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`. All three Firebase project ID values must remain `demo-sketchtalk-local`.
 
 Firebase Admin uses Application Default Credentials for non-emulator runs. Set `FIREBASE_PROJECT_ID` and ADC via `GOOGLE_APPLICATION_CREDENTIALS` (path outside this repository) or the hosting runtime identity. Never commit service-account JSON or put it in a `VITE_*` variable. In emulator mode the API initializes with the project ID and does not need ADC.
 
