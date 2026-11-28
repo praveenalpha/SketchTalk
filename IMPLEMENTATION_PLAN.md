@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, listing, and detail retrieval are complete; project rename is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, listing, detail retrieval, and project rename are implemented; project soft-delete is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 7.5 adds a title-only project rename operation with owner checks and save feedback. Steps 6.2–6.4 and 7.1–7.4 have been accepted. Rename does not create or edit brief versions.
+**Current focus:** Step 7.6 adds owner-scoped project soft-delete. Deleted projects are hidden from normal access; physical media cleanup is deferred. Steps 6.2–6.4 and 7.1–7.4 have been accepted. Rename and soft-delete are implemented locally and await review/QA.
 
 ## MVP feature map
 
@@ -95,10 +95,14 @@ Each step is intended to be small enough to understand and review in one sitting
 **Step 7.4 behavior and acceptance:** `GET /v1/projects/{projectId}` loads only beneath the verified user's path, confirms the stored owner UID, and loads the exact brief version referenced by the project. It returns the `ProjectResource` API view only, excluding Firestore-only fields. Missing, deleted, and non-owned projects return the same 404. Invalid stored pointers/records return a safe internal error; Firestore read failures return a safe 503. No project mutation is added by this step.
 
 **Step 7.4 QA sign-off (November 29, 2026):** Pass. QA verified owner 200, current brief pointer, API-safe fields and ISO timestamps, generic 404 for missing/deleted/foreign/other-user-path projects, 401 without auth, 404 for malformed IDs, and safe 500 for a missing referenced brief. Typecheck/build/diff checks passed; emulator records were removed. The web bundle warning above 500 KB remains.
-- [ ] **7.5 Rename a project.** Add title update with bounds and save feedback.
+- [x] **7.5 Rename a project.** Add title update with bounds and save feedback.
 
 **Step 7.5 behavior and acceptance:** `PATCH /v1/projects/{projectId}` accepts only a `title`, trims it, and enforces 1–120 Unicode code points with no control characters. It updates only the owner-scoped project title and `updatedAt` in a Firestore transaction; it does not mutate or append a brief version. Success returns `{id,title,updatedAt}`. Missing, deleted, and non-owned projects return the same generic 404; invalid bodies/titles return 422; database failures return a safe 503.
-- [ ] **7.6 Soft-delete a project.** Hide it from normal lists; defer media cleanup until that workflow exists.
+
+**Step 7.5 implementation status:** Implemented in commit `36b618a` (`feat(api): rename owner-scoped projects`); awaiting user QA sign-off.
+- [ ] **7.6 Soft-delete a project.** Hide it from normal lists and inaccessible project routes; defer media cleanup.
+
+**Step 7.6 behavior and acceptance:** `DELETE /v1/projects/{projectId}` requires authentication and owner scope, then atomically sets `isDeleted: true`, `deletedAt`, `updatedAt`, and `workflowStage: "deleted"`. Success returns 200 with the project ID, deleted stage, and timestamp. Missing/deleted/non-owned projects return the same generic 404; Firestore failures return a safe 503. Existing list filtering excludes the project, while detail and rename reject it. The endpoint does not delete child records or media objects.
 - [x] **8.1 Build the dashboard empty state.** Help a new user understand that project creation is the next capability.
 - [ ] **8.2 Connect project list to the dashboard.** Show real project title, status, and last-updated time.
 - [ ] **8.3 Add create/open/rename/delete dashboard actions.** Wire each control to the project API and show success/error states.

@@ -1,6 +1,6 @@
 # SketchTalk — Project History and Continuation Handoff
 
-**Last updated:** November 28, 2026  
+**Last updated:** November 29, 2026
 **Purpose:** Carry the product context, decisions, implementation progress, and immediate next actions into another ChatGPT/Codex account or session.  
 **Repository:** [praveenalpha/SketchTalk](https://github.com/praveenalpha/SketchTalk)  
 **Current local branch:** `main`
@@ -98,14 +98,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 7.2 (create project): accepted by the user; `POST /v1/projects` creates owner-scoped project and brief records atomically.
 - Step 7.3 (list projects): QA passed and accepted by the user; pagination, owner scope, errors, ordering, build/typecheck, and index manifest were verified. Emulator test data was removed.
 - Step 7.4 (load project): QA passed and accepted by the user; ownership, current brief selection, not-found behavior, and safe resource shape were verified.
-- Step 7.5 (rename project): implemented locally; review `apps/api/src/projects/renameProject.ts` and the `PATCH /v1/projects/{projectId}` contract before proceeding.
-- Project creation, listing, and detail retrieval (Steps 7.2–7.4): accepted by the user. Project rename is implemented locally in Step 7.5; delete, brief review, plan editing, and video generation remain planned.
+- Step 7.5 (rename project): implemented in local commit `36b618a`; awaiting user QA sign-off. Review `apps/api/src/projects/renameProject.ts` and the `PATCH /v1/projects/{projectId}` contract.
+- Step 7.6 (soft-delete project): implemented locally; awaiting user QA. Review `apps/api/src/projects/deleteProject.ts` and the `DELETE /v1/projects/{projectId}` contract. The route hides projects from normal access but does not purge media or child records.
+- Project creation, listing, and detail retrieval (Steps 7.2–7.4): accepted by the user. Project rename and soft-delete have local implementations; brief review, plan editing, and video generation remain planned.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` and local `main` are both `5180698` (`feat(api): load owner-scoped project details`). Step 7.4 QA passed. The current Step 7.5 rename implementation and documentation are uncommitted.
+The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename and soft-delete feature commits and is two commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -114,7 +115,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the Step 7.5 rename commit after review and push. Do not reset or force-push.
+Verify the remote branch contains the Step 7.5 and 7.6 commits after GitHub authentication is available. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -123,14 +124,14 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 1. Sign in to the ChatGPT Business account/workspace in the desktop app.
 2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
-4. Confirm the checked-out branch and latest commit. If cloning before the Step 7.5 changes are pushed, the remote will not include project renaming.
+4. Confirm the checked-out branch and latest commit. Until the local commits are pushed, the remote will not include the rename or soft-delete features.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Review Step 7.5 project renaming and continue one numbered feature at a time. The next planned step is 7.6, soft-deleting a project.
+6. Review and QA the Step 7.5 rename and Step 7.6 soft-delete features before continuing one numbered feature at a time.
 
 ## 8. Immediate next actions
 
-1. Review `PATCH /v1/projects/{projectId}` in `apps/api/src/projects/renameProject.ts`.
-2. Verify owner scoping, title validation, updated timestamp, and unchanged brief history against the Firestore emulator during QA.
-3. After Step 7.5 review, implement project soft-delete as Step 7.6.
-4. Push the Step 7.5 commit after GitHub authentication is available.
+1. QA `PATCH /v1/projects/{projectId}` for owner scoping, title validation, updated timestamp, and unchanged brief history.
+2. QA `DELETE /v1/projects/{projectId}` for owner scope, soft-delete metadata, generic 404 behavior, and exclusion from list/detail/rename.
+3. Push the Step 7.5 and Step 7.6 commits after GitHub authentication is available.
+4. Continue with Step 8.2, connecting the project list to the dashboard, after review/sign-off.
 

@@ -76,3 +76,10 @@ export interface RenameProjectResponse {
   title: string;
   updatedAt: ApiTimestamp;
 }
+
+/** Response body for DELETE /v1/projects/{projectId}. */
+export interface DeleteProjectResponse {
+  id: string;
+  workflowStage: 'deleted';
+  deletedAt: ApiTimestamp;
+}

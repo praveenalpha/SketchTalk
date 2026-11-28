@@ -333,18 +333,19 @@ Returns the updated Project resource with a new `brief.versionId` and incremente
 
 #### `DELETE /v1/projects/{projectId}`
 
-Marks the project deleted immediately and starts asynchronous cleanup of final/temporary media and child records. Exact recovery/purge timing follows the approved retention policy.
+Soft-deletes the authenticated user's project in a Firestore transaction. The project is marked `isDeleted: true`, `workflowStage: "deleted"`, and receives server timestamps for `deletedAt` and `updatedAt`. It immediately disappears from `GET /v1/projects`; detail and rename calls return the same generic 404 as a missing project. Repeated deletion also returns 404. This endpoint does not purge child records or media objects; physical cleanup and retention policy are separate future work.
 
-**Response — `202 Accepted`**
+**Response — `200 OK`**
 
 ```json
 {
   "id": "prj_7gQ2...",
   "workflowStage": "deleted",
-  "deletionStatus": "cleanup_pending",
   "deletedAt": "2026-11-28T11:00:00Z"
 }
 ```
+
+Missing, deleted, and non-owned projects return the same `404 not_found`. Missing authentication returns 401. A Firestore failure returns a safe 503.
 
 ### 5.8 Review brief
 

@@ -110,6 +110,8 @@ Current project summary used by the dashboard and project editor. The current br
 
 The project `title` is the current user-facing name and can be renamed independently. Renaming updates only this project field and `updatedAt`; it does not rewrite immutable brief-version titles or create a new brief version.
 
+Project deletion is a soft delete: the API sets `isDeleted` to `true`, `deletedAt`, `updatedAt`, and `workflowStage: "deleted"` atomically. List queries exclude the record, and detail/rename operations treat it as not found. The MVP retains its subcollections and media objects; no cleanup worker or recovery flow is implied by the soft-delete marker.
+
 Suggested values: `draft`, `reviewing`, `needs_review`, `plan_ready`, `approved`, `generating`, `ready`, `failed`, `deleted`.
 
 ### 4.3 `projects/{projectId}/briefVersions/{briefVersionId}`
@@ -374,7 +376,7 @@ These values should be configured centrally so changing a limit does not require
 ### Delete project
 
 - Mark project `isDeleted = true` and exclude it from the dashboard immediately.
-- Enqueue cleanup for all final and temporary media objects and cascade deletion of subcollection documents; Firestore does not automatically delete nested subcollections when a parent is deleted.
+- The initial API soft-delete only sets project metadata; child documents and media objects remain stored until a separately implemented cleanup workflow removes them. Firestore does not automatically delete nested subcollections when a parent is deleted.
 - Define whether project deletion has a 30-day recovery window or is permanently purged after a short operational grace period. This remains an open product/privacy decision.
 
 ### Delete account
