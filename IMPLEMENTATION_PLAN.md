@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [ ] **Step 1 — Prepare the local development environment.** Install a supported Node.js/npm version, install workspace dependencies, and confirm the web/API shells start. No application behavior is added.
 
-**Current focus:** The user has chosen to begin the public home page before local runtime setup. The landing page is being implemented as one reviewable page across steps 3.1–3.4; these checklist items remain incomplete until the user reviews the page. Step 1 remains pending, and no feature is considered complete from code changes alone.
+**Current focus:** The public landing page is implemented and available in the local Vite preview; its page checklist remains incomplete until the user reviews it. To make the preview possible, Node.js 22.12, npm 10, and workspace dependencies have been installed. Steps 1.1–1.3 have been carried out, while API startup (1.4) is still pending. Keep the checkboxes open until the user reviews the work.
 
 ## MVP feature map
 
