@@ -3,6 +3,7 @@ import { BrandMark } from './components/Brand';
 import { SignInPage } from './features/auth/SignInPage';
 import { useAuth } from './features/auth/AuthProvider';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { ProjectPage } from './features/dashboard/ProjectPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 
 const examples = [
@@ -253,12 +254,14 @@ function HomePage() {
 export default function App() {
   const { user, isLoading } = useAuth();
   const pathname = window.location.pathname;
+  const projectMatch = /^\/projects\/([^/]+)$/u.exec(pathname);
+  const isProtectedPath = pathname === '/dashboard' || projectMatch !== null;
 
   useEffect(() => {
-    if (pathname === '/dashboard' && !isLoading && !user) {
+    if (isProtectedPath && !isLoading && !user) {
       window.location.replace('/sign-in');
     }
-  }, [pathname, isLoading, user]);
+  }, [isProtectedPath, isLoading, user]);
 
   if (pathname === '/sign-in') return <SignInPage />;
   if (pathname === '/privacy') return <PrivacyPage />;
@@ -267,6 +270,10 @@ export default function App() {
       return <main className="dashboard-loading" aria-live="polite">Opening your studio…</main>;
     }
     return <DashboardPage />;
+  }
+  if (projectMatch) {
+    if (isLoading || !user) return <main className="dashboard-loading" aria-live="polite">Opening your project…</main>;
+    return <ProjectPage projectId={projectMatch[1] ?? ''} />;
   }
   return <HomePage />;
 }

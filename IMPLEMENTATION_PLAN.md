@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, listing, detail retrieval, rename, and soft-delete are implemented; dashboard project list is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, listing, detail retrieval, rename, soft-delete, and dashboard project listing are implemented; dashboard actions are in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 8.2 connects the signed-in user's paginated project list to the dashboard with loading, error, empty, and retry states. Steps 6.2–6.4 and 7.1–7.6 have been accepted. Physical media cleanup remains deferred.
+**Current focus:** Step 8.3 connects create, open, rename, and delete actions to existing project APIs. Step 8.2 passed build/typecheck and API-client checks; browser UI verification remains pending because local browser control is disabled in Work settings. The API now includes exact-origin CORS preflight handling so browser requests can reach these protected routes. Steps 6.2–6.4 and 7.1–7.6 have been accepted. Physical media cleanup remains deferred.
 
 ## MVP feature map
 
@@ -108,7 +108,13 @@ Each step is intended to be small enough to understand and review in one sitting
 - [ ] **8.2 Connect project list to the dashboard.** Show real project title, status, and last-updated time.
 
 **Step 8.2 behavior and acceptance:** Fetch `GET /v1/projects` with the signed-in user's Firebase ID token. Render project title, workflow status, and last-updated date; use the existing empty state only when the API returns no projects. Include loading, retryable error, and cursor-based load-more states. Deleted projects remain hidden by the API. Project opening and management actions remain Step 8.3.
+
+**Step 8.2 QA report (November 29, 2026):** Partial pass. `npm run typecheck`, `npm run build`, and `git diff --check` passed. API client checks verified Firebase bearer token, page size 50, cursor preservation, rejection of malformed/deleted summaries, and recovery guidance for 401/network failures. Loading, populated, empty, retry, and load-more UI states were present in code but not browser-verified because browser control was disabled in Work settings and browser automation was unavailable. Bundle warning above 500 KB remains. No emulator data was created. Browser UI verification remains open.
 - [ ] **8.3 Add create/open/rename/delete dashboard actions.** Wire each control to the project API and show success/error states.
+
+**Step 8.3 behavior and acceptance:** Provide a minimal create form (description and 30/60/90-second duration, with optional title) using `POST /v1/projects`; open an authenticated project detail view using `GET /v1/projects/{projectId}`; rename inline using `PATCH /v1/projects/{projectId}`; and require an explicit confirmation before soft-deleting through `DELETE /v1/projects/{projectId}`. Update the dashboard after successful actions and show actionable errors without exposing provider details. Full brief editing/review remains in Phase 3.
+
+**Step 8.3 implementation status:** Implemented locally; awaiting typecheck/build and emulator/browser QA. Exact-origin CORS handling allows local web requests and requires an explicit production `WEB_ORIGINS` value. The project detail page displays the current saved description and generation settings; it does not yet edit the brief.
 
 ### Phase 3 — Brief and advisory review
 

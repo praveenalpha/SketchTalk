@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { ProjectSummary } from '@sketchtalk/contracts';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import type { ProjectDurationSeconds, ProjectSummary } from '@sketchtalk/contracts';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
 import { creatorTypes, type CreatorType } from '../auth/userProfile';
-import { loadProjects, ProjectsApiError } from './projectsApi';
+import {
+  createProject as createProjectRequest,
+  deleteProject as deleteProjectRequest,
+  loadProjects,
+  ProjectsApiError,
+  renameProject as renameProjectRequest,
+} from './projectsApi';
 import './dashboard.css';
 
 const creatorTypeDetails: Record<CreatorType, { label: string; description: string; icon: string }> = {
@@ -44,6 +50,18 @@ export function DashboardPage() {
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [isLoadingMoreProjects, setIsLoadingMoreProjects] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createTitle, setCreateTitle] = useState('');
+  const [createDescription, setCreateDescription] = useState('');
+  const [createDuration, setCreateDuration] = useState<ProjectDurationSeconds>(60);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [isRenamingProject, setIsRenamingProject] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeletingProject, setIsDeletingProject] = useState(false);
+  const [projectActionError, setProjectActionError] = useState<string | null>(null);
+  const [projectActionMessage, setProjectActionMessage] = useState<string | null>(null);
   const displayName = user?.displayName || 'Creator';
   const firstName = displayName.split(' ')[0];
   const initials = displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
@@ -60,6 +78,11 @@ export function DashboardPage() {
     const idToken = await user.getIdToken();
     return loadProjects(idToken, cursor, signal);
   }, [user]);
+
+  const getIdToken = async () => {
+    if (!user) throw new ProjectsApiError('Please sign in again to manage projects.');
+    return user.getIdToken();
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,6 +144,81 @@ export function DashboardPage() {
     }
   };
 
+  const handleCreateProject = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsCreatingProject(true);
+    setProjectActionError(null);
+    setProjectActionMessage(null);
+    try {
+      const input = {
+        ...(createTitle.trim() ? { title: createTitle.trim() } : {}),
+        description: createDescription,
+        targetDurationSeconds: createDuration,
+      };
+      const created = await createProjectRequest(await getIdToken(), input);
+      const summary: ProjectSummary = {
+        id: created.id,
+        title: created.title,
+        workflowStage: created.workflowStage,
+        targetDurationSeconds: created.targetDurationSeconds,
+        updatedAt: created.updatedAt,
+      };
+      setProjects((current) => [summary, ...current.filter((project) => project.id !== summary.id)]);
+      setIsCreateOpen(false);
+      setCreateTitle('');
+      setCreateDescription('');
+      setCreateDuration(60);
+      setProjectActionMessage('Your project was created.');
+    } catch (error: unknown) {
+      setProjectActionError(error instanceof ProjectsApiError
+        ? error.message
+        : 'We could not create your project. Please try again.');
+    } finally {
+      setIsCreatingProject(false);
+    }
+  };
+
+  const handleRenameProject = async (event: FormEvent<HTMLFormElement>, projectId: string) => {
+    event.preventDefault();
+    setIsRenamingProject(true);
+    setProjectActionError(null);
+    setProjectActionMessage(null);
+    try {
+      const renamed = await renameProjectRequest(await getIdToken(), projectId, renameTitle);
+      setProjects((current) => current
+        .map((project) => project.id === projectId
+          ? { ...project, title: renamed.title, updatedAt: renamed.updatedAt }
+          : project)
+        .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt) || left.id.localeCompare(right.id)));
+      setEditingProjectId(null);
+      setProjectActionMessage('Project name updated.');
+    } catch (error: unknown) {
+      setProjectActionError(error instanceof ProjectsApiError
+        ? error.message
+        : 'We could not rename the project. Please try again.');
+    } finally {
+      setIsRenamingProject(false);
+    }
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    setIsDeletingProject(true);
+    setProjectActionError(null);
+    setProjectActionMessage(null);
+    try {
+      await deleteProjectRequest(await getIdToken(), projectId);
+      setProjects((current) => current.filter((project) => project.id !== projectId));
+      setConfirmDeleteId(null);
+      setProjectActionMessage('Project deleted from your studio.');
+    } catch (error: unknown) {
+      setProjectActionError(error instanceof ProjectsApiError
+        ? error.message
+        : 'We could not delete the project. Please try again.');
+    } finally {
+      setIsDeletingProject(false);
+    }
+  };
+
   const handleSignOut = async () => {
     setIsSigningOut(true);
     setSignOutError(null);
@@ -171,10 +269,17 @@ export function DashboardPage() {
             <h1>Welcome in, <span>{firstName}.</span></h1>
             <p className="dashboard-subtitle">Your next idea can start right here.</p>
           </div>
-          <div className="dashboard-account-chip"><span aria-hidden="true">✓</span> Signed in as {user?.email}</div>
+          <div className="dashboard-greeting-actions">
+            <button className="dashboard-create-action" type="button" onClick={() => { setProjectActionError(null); setIsCreateOpen(true); }}>
+              <span aria-hidden="true">＋</span> New project
+            </button>
+            <div className="dashboard-account-chip"><span aria-hidden="true">✓</span> Signed in as {user?.email}</div>
+          </div>
         </div>
 
         {signOutError && <p className="dashboard-alert" role="alert">{signOutError}</p>}
+        {projectActionMessage && <p className="dashboard-success" role="status">{projectActionMessage}</p>}
+        {projectActionError && !isCreateOpen && <p className="dashboard-alert" role="alert">{projectActionError}</p>}
 
         {!profileError && (creatorType && !isEditingCreatorType ? (
           <section className="creator-profile-summary" aria-label="Creator profile">
@@ -259,7 +364,9 @@ export function DashboardPage() {
               <span className="dashboard-coming-soon">YOUR FIRST PROJECT</span>
               <h2 id="empty-state-title">Your studio is ready for an idea.</h2>
               <p>There are no projects yet. Soon, you’ll be able to shape a story, lesson, or coding concept into scenes and a narrated video.</p>
-              <span className="dashboard-next-step"><span aria-hidden="true">✦</span> Project creation is the next feature we’re building.</span>
+              <button className="dashboard-primary-action" type="button" onClick={() => { setProjectActionError(null); setIsCreateOpen(true); }}>
+                Create your first project
+              </button>
             </div>
           </section>
         ) : (
@@ -268,12 +375,35 @@ export function DashboardPage() {
               <article className="dashboard-project-card" key={project.id}>
                 <div className="dashboard-project-art" aria-hidden="true"><span>✦</span></div>
                 <div className="dashboard-project-details">
-                  <h3>{project.title}</h3>
+                  {editingProjectId === project.id ? (
+                    <form className="dashboard-inline-rename" onSubmit={(event) => void handleRenameProject(event, project.id)}>
+                      <label className="visually-hidden" htmlFor={`rename-${project.id}`}>Project title</label>
+                      <input id={`rename-${project.id}`} value={renameTitle} maxLength={120} onChange={(event) => setRenameTitle(event.target.value)} required autoFocus />
+                      <button type="submit" disabled={isRenamingProject}>{isRenamingProject ? 'Saving…' : 'Save'}</button>
+                      <button type="button" onClick={() => setEditingProjectId(null)} disabled={isRenamingProject}>Cancel</button>
+                    </form>
+                  ) : <h3>{project.title}</h3>}
                   <p>Updated {formatUpdatedAt(project.updatedAt)}</p>
                 </div>
-                <span className={`dashboard-project-status status-${project.workflowStage}`}>
-                  <span aria-hidden="true" />{workflowLabels[project.workflowStage]}
-                </span>
+                <div className="dashboard-project-card-actions">
+                  <span className={`dashboard-project-status status-${project.workflowStage}`}>
+                    <span aria-hidden="true" />{workflowLabels[project.workflowStage]}
+                  </span>
+                  <div className="dashboard-project-buttons">
+                    <a className="dashboard-project-action" href={`/projects/${encodeURIComponent(project.id)}`}>Open</a>
+                    <button className="dashboard-project-action" type="button" onClick={() => { setEditingProjectId(project.id); setRenameTitle(project.title); setProjectActionError(null); }}>Rename</button>
+                    <button className="dashboard-project-action dashboard-project-delete" type="button" onClick={() => { setConfirmDeleteId(project.id); setProjectActionError(null); }}>Delete</button>
+                  </div>
+                  {confirmDeleteId === project.id && (
+                    <div className="dashboard-delete-confirm" role="group" aria-label={`Confirm deletion of ${project.title}`}>
+                      <span>Remove this project from your studio?</span>
+                      <button type="button" onClick={() => void handleDeleteProject(project.id)} disabled={isDeletingProject}>
+                        {isDeletingProject ? 'Deleting…' : 'Confirm delete'}
+                      </button>
+                      <button type="button" onClick={() => setConfirmDeleteId(null)} disabled={isDeletingProject}>Keep it</button>
+                    </div>
+                  )}
+                </div>
               </article>
             ))}
             {projectsError && <p className="dashboard-alert" role="alert">{projectsError}</p>}
@@ -290,6 +420,35 @@ export function DashboardPage() {
           <p>{projects.length > 0 ? 'Your saved ideas, all in one place.' : 'Every new story will find a home here.'}</p>
         </section>
       </main>
+      {isCreateOpen && (
+        <div className="dashboard-modal-backdrop" role="presentation" onKeyDown={(event) => { if (event.key === 'Escape' && !isCreatingProject) setIsCreateOpen(false); }} onMouseDown={(event) => { if (event.target === event.currentTarget && !isCreatingProject) setIsCreateOpen(false); }}>
+          <section className="dashboard-create-modal" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
+            <button className="dashboard-modal-close" type="button" onClick={() => setIsCreateOpen(false)} disabled={isCreatingProject} aria-label="Close create project">×</button>
+            <p className="dashboard-eyebrow"><span aria-hidden="true">✦</span> A NEW IDEA</p>
+            <h2 id="create-project-title">Start a project</h2>
+            <p className="dashboard-create-intro">Give your idea a name and a little context. You can refine it later.</p>
+            <form onSubmit={(event) => void handleCreateProject(event)}>
+              <label htmlFor="new-project-title">Project name <span>(optional)</span></label>
+              <input id="new-project-title" value={createTitle} maxLength={120} onChange={(event) => setCreateTitle(event.target.value)} placeholder="e.g. How rainbows form" autoFocus />
+              <label htmlFor="new-project-description">Describe your idea</label>
+              <textarea id="new-project-description" value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} minLength={1} maxLength={10000} required rows={6} placeholder="What would you like your video to explain or tell?" />
+              <label htmlFor="new-project-duration">Video length</label>
+              <select id="new-project-duration" value={createDuration} onChange={(event) => setCreateDuration(Number(event.target.value) as ProjectDurationSeconds)}>
+                <option value={30}>30 seconds</option>
+                <option value={60}>60 seconds</option>
+                <option value={90}>90 seconds</option>
+              </select>
+              {projectActionError && <p className="dashboard-alert" role="alert">{projectActionError}</p>}
+              <div className="dashboard-create-actions">
+                <button className="dashboard-signout" type="button" onClick={() => setIsCreateOpen(false)} disabled={isCreatingProject}>Cancel</button>
+                <button className="dashboard-primary-action" type="submit" disabled={isCreatingProject || !createDescription.trim()}>
+                  {isCreatingProject ? 'Saving project…' : 'Create project'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

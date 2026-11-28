@@ -1,4 +1,10 @@
-import type { ListProjectsResponse } from '@sketchtalk/contracts';
+import type {
+  CreateProjectRequest,
+  DeleteProjectResponse,
+  ListProjectsResponse,
+  ProjectResource,
+  RenameProjectResponse,
+} from '@sketchtalk/contracts';
 
 export class ProjectsApiError extends Error {}
 
@@ -72,4 +78,77 @@ export async function loadProjects(
   } catch {
     throw new ProjectsApiError('The project list could not be read. Please try again.');
   }
+}
+
+async function requestProjectApi<T>(
+  idToken: string,
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal,
+    });
+  } catch {
+    throw new ProjectsApiError('We could not reach the project service. Check your connection and try again.');
+  }
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      throw new ProjectsApiError('Your sign-in session needs to be refreshed. Please sign out and sign in again.');
+    }
+    if (response.status === 404) throw new ProjectsApiError('This project could not be found. Refresh the dashboard and try again.');
+    if (response.status === 422) {
+      try {
+        const problem: unknown = await response.json();
+        if (typeof problem === 'object' && problem !== null && 'detail' in problem && typeof problem.detail === 'string') {
+          throw new ProjectsApiError(problem.detail);
+        }
+      } catch (error) {
+        if (error instanceof ProjectsApiError) throw error;
+      }
+      throw new ProjectsApiError('Please check the project details and try again.');
+    }
+    throw new ProjectsApiError('The project could not be saved. Please try again.');
+  }
+
+  try {
+    return await response.json() as T;
+  } catch {
+    throw new ProjectsApiError('The project service returned an unreadable response. Please try again.');
+  }
+}
+
+export function createProject(idToken: string, input: CreateProjectRequest): Promise<ProjectResource> {
+  return requestProjectApi<ProjectResource>(idToken, '/projects', 'POST', input);
+}
+
+export function getProject(idToken: string, projectId: string, signal?: AbortSignal): Promise<ProjectResource> {
+  return requestProjectApi<ProjectResource>(idToken, `/projects/${encodeURIComponent(projectId)}`, 'GET', undefined, signal);
+}
+
+export function renameProject(idToken: string, projectId: string, title: string): Promise<RenameProjectResponse> {
+  return requestProjectApi<RenameProjectResponse>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}`,
+    'PATCH',
+    { title },
+  );
+}
+
+export function deleteProject(idToken: string, projectId: string): Promise<DeleteProjectResponse> {
+  return requestProjectApi<DeleteProjectResponse>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}`,
+    'DELETE',
+  );
 }

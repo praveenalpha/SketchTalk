@@ -31,6 +31,15 @@ function problem(
   return { type: 'about:blank', title, status, code, detail, requestId };
 }
 
+function getAllowedWebOrigins(): Set<string> {
+  const configured = process.env.WEB_ORIGINS;
+  if (configured !== undefined) {
+    return new Set(configured.split(',').map((origin) => origin.trim()).filter(Boolean));
+  }
+  if (process.env.NODE_ENV === 'production') return new Set();
+  return new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
+}
+
 export function buildServer(): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -48,9 +57,28 @@ export function buildServer(): FastifyInstance {
   });
 
   app.decorateRequest('user', null);
+  const allowedWebOrigins = getAllowedWebOrigins();
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+
+    const origin = request.headers.origin;
+    const allowedOrigin = typeof origin === 'string' && allowedWebOrigins.has(origin) ? origin : null;
+    if (allowedOrigin !== null) {
+      reply
+        .header('access-control-allow-origin', allowedOrigin)
+        .header('access-control-expose-headers', 'x-request-id')
+        .header('vary', 'Origin');
+    }
+
+    if (request.method === 'OPTIONS') {
+      if (allowedOrigin === null) return reply.code(403).send();
+      return reply
+        .code(204)
+        .header('access-control-allow-methods', 'GET, POST, PATCH, DELETE, OPTIONS')
+        .header('access-control-allow-headers', 'Authorization, Content-Type')
+        .send();
+    }
 
     const pathname = new URL(request.url, 'http://localhost').pathname;
     const isPublicHealthCheck = request.method === 'GET' && pathname === '/v1/healthz';
