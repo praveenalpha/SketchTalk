@@ -64,3 +64,15 @@ export interface ListProjectsResponse {
   items: ProjectSummary[];
   nextCursor: string | null;
 }
+
+/** Request body for PATCH /v1/projects/{projectId}. */
+export interface RenameProjectRequest {
+  title: string;
+}
+
+/** Response body for PATCH /v1/projects/{projectId}. */
+export interface RenameProjectResponse {
+  id: string;
+  title: string;
+  updatedAt: ApiTimestamp;
+}

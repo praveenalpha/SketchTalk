@@ -108,6 +108,8 @@ Current project summary used by the dashboard and project editor. The current br
 
 `workflowStage` is a denormalized dashboard field, not the only source of truth. It must be updated in the same transaction as the related brief/review/plan/generation pointer whenever possible. If inconsistent, derive the correct state from child documents and repair the summary.
 
+The project `title` is the current user-facing name and can be renamed independently. Renaming updates only this project field and `updatedAt`; it does not rewrite immutable brief-version titles or create a new brief version.
+
 Suggested values: `draft`, `reviewing`, `needs_review`, `plan_ready`, `approved`, `generating`, `ready`, `failed`, `deleted`.
 
 ### 4.3 `projects/{projectId}/briefVersions/{briefVersionId}`

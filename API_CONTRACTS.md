@@ -281,17 +281,42 @@ Returns `404 not_found` for a missing, deleted, or non-owned project. The lookup
 }
 ```
 
-### 5.5 Update brief/settings
+### 5.5 Rename project
+
+#### `PATCH /v1/projects/{projectId}`
+
+Renames the project without creating a brief version or changing the brief's historical title. Only the project's current title and `updatedAt` are changed.
+
+**Request**
+
+```json
+{ "title": "Binary search with examples" }
+```
+
+The body must contain only `title`. It is trimmed, required, limited to 120 Unicode code points, and cannot contain control characters. The user must own a non-deleted project.
+
+**Response — `200 OK`**
+
+```json
+{
+  "id": "prj_7gQ2...",
+  "title": "Binary search with examples",
+  "updatedAt": "2026-11-28T10:45:00Z"
+}
+```
+
+Missing, deleted, and non-owned projects return the same `404 not_found`. Invalid titles return `422 validation_failed`.
+
+### 5.6 Update brief/settings
 
 #### `PUT /v1/projects/{projectId}/brief`
 
-Creates a new immutable brief version and moves the project pointers to it. This endpoint replaces all brief/settings fields, avoiding ambiguous partial updates. The project title may also be changed here.
+Creates a new immutable brief version and moves the project pointers to it. This endpoint replaces all brief/settings fields, avoiding ambiguous partial updates. Project title changes use `PATCH /v1/projects/{projectId}` and do not create a brief version.
 
 **Request**
 
 ```json
 {
-  "title": "Binary search explained",
   "description": "Explain binary search and show what happens when the target is absent.",
   "targetDurationSeconds": 60,
   "language": "en",
@@ -304,7 +329,7 @@ Creates a new immutable brief version and moves the project pointers to it. This
 
 Returns the updated Project resource with a new `brief.versionId` and incremented `brief.revision`. The prior review and approval no longer apply to the current brief.
 
-### 5.6 Delete project
+### 5.7 Delete project
 
 #### `DELETE /v1/projects/{projectId}`
 
@@ -321,7 +346,7 @@ Marks the project deleted immediately and starts asynchronous cleanup of final/t
 }
 ```
 
-### 5.7 Review brief
+### 5.8 Review brief
 
 #### `POST /v1/projects/{projectId}/reviews`
 
@@ -364,7 +389,7 @@ Runs an advisory review against a specific brief version. If `briefVersionId` is
 
 If the selected version is no longer current, the review may still be saved for history, but the project must not move to a reviewed state for the new brief.
 
-### 5.8 Update suggestion disposition
+### 5.9 Update suggestion disposition
 
 #### `PATCH /v1/projects/{projectId}/reviews/{reviewId}/findings/{findingId}`
 
@@ -391,7 +416,7 @@ Allowed values: `accepted`, `dismissed`, `pending`.
 
 Accepting a suggestion does not silently edit the brief. The user edits the text explicitly, creating a new brief version.
 
-### 5.9 Get review
+### 5.10 Get review
 
 #### `GET /v1/projects/{projectId}/reviews/{reviewId}`
 
@@ -401,7 +426,7 @@ Loads a previously completed review and its current user dispositions so a reope
 
 Returns the Review resource shape from section 4.2. The API returns `404 not_found` for an unknown review or one outside the authenticated user's project.
 
-### 5.10 Generate plan
+### 5.11 Generate plan
 
 #### `POST /v1/projects/{projectId}/plans`
 
@@ -421,7 +446,7 @@ Creates a narration script and ordered scene-outline draft from the specified cu
 
 Returns a Plan resource with `status: "draft"`, `contentHash`, duration estimate, and scenes. `force: true` requests a new AI draft instead of returning a reusable draft for the same brief/review/schema.
 
-### 5.11 Get plan
+### 5.12 Get plan
 
 #### `GET /v1/projects/{projectId}/plans/{planId}`
 
@@ -429,7 +454,7 @@ Returns a Plan resource with `status: "draft"`, `contentHash`, duration estimate
 
 Returns the Plan resource. Returns `404` if it does not belong to the authenticated user/project.
 
-### 5.12 Save plan edits as a new version
+### 5.13 Save plan edits as a new version
 
 #### `POST /v1/projects/{projectId}/plans/{planId}/revisions`
 
@@ -464,7 +489,7 @@ Creates a new plan version from user edits. The original remains available in hi
 
 Returns the new Plan resource with incremented `version`, a new `id` and `contentHash`, and `status: "draft"`. Approval does not carry over.
 
-### 5.13 Approve plan
+### 5.14 Approve plan
 
 #### `POST /v1/projects/{projectId}/plans/{planId}/approve`
 
@@ -490,7 +515,7 @@ Approves the exact current plan content hash. The request includes the hash show
 
 Return `409 plan_hash_mismatch` if the plan changed since the review page was loaded. The server must reject approval if the plan references a stale brief version or fails scene validation.
 
-### 5.14 Create generation
+### 5.15 Create generation
 
 #### `POST /v1/projects/{projectId}/generations`
 
@@ -538,7 +563,7 @@ For the MVP, output settings must match the supported profile. Clients cannot re
 
 Repeat with the same idempotency key and same request returns the original generation (normally `200 OK`); same key with a different request returns `409 idempotency_key_conflict`. Quota rejection happens before a paid provider call.
 
-### 5.15 Get generation status
+### 5.16 Get generation status
 
 #### `GET /v1/projects/{projectId}/generations/{generationId}`
 
@@ -546,7 +571,7 @@ Repeat with the same idempotency key and same request returns the original gener
 
 Returns the Generation resource. Polling guidance: start at 2 seconds and back off to a maximum of 10 seconds while status is `queued` or `running`; stop when terminal (`ready`, `failed`, `artifact_deleted`). A future version may use server-sent events, but polling is sufficient for MVP.
 
-### 5.16 Get preview/download URL
+### 5.17 Get preview/download URL
 
 #### `POST /v1/projects/{projectId}/generations/{generationId}/download-url`
 
@@ -574,7 +599,7 @@ Allowed purpose: `preview` or `download`.
 
 The URL is short-lived (proposed five minutes), bearer-like, and must not be logged or stored in Firestore. The client can request a new URL when it expires.
 
-### 5.17 Delete generated video only
+### 5.18 Delete generated video only
 
 #### `DELETE /v1/projects/{projectId}/generations/{generationId}/artifact`
 

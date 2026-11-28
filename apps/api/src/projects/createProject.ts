@@ -4,9 +4,9 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
+import { validationError, validateProjectTitle } from './projectValidation.js';
 
 const MAX_DESCRIPTION_CHARACTERS = 10_000;
-const MAX_TITLE_CHARACTERS = 120;
 const supportedDurations = new Set([30, 60, 90]);
 const supportedLanguages = new Set(['en']);
 const supportedVoiceIds = new Set(['en-IN-Neural2-A', 'en-US-Neural2-A']);
@@ -28,10 +28,6 @@ type NormalizedCreateProject = {
   voiceId: string;
   visualStyleId: string;
 };
-
-function validationError(detail: string): ApiError {
-  return new ApiError(422, 'validation_failed', 'Validation failed', detail);
-}
 
 function unsupportedOption(field: string): ApiError {
   return new ApiError(
@@ -76,17 +72,9 @@ function normalizeCreateProject(input: unknown): NormalizedCreateProject {
 
   let title: string;
   if (input.title === undefined) {
-    title = suggestTitle(description);
+    title = validateProjectTitle(suggestTitle(description));
   } else {
-    if (typeof input.title !== 'string') throw validationError('Title must be text.');
-    title = input.title.trim();
-    if (!title) throw validationError('Title must not be empty when provided.');
-    if (Array.from(title).length > MAX_TITLE_CHARACTERS) {
-      throw validationError(`Title must be at most ${MAX_TITLE_CHARACTERS} characters.`);
-    }
-    if (/[\u0000-\u001F\u007F-\u009F]/u.test(title)) {
-      throw validationError('Title must not contain control characters.');
-    }
+    title = validateProjectTitle(input.title);
   }
 
   const language = input.language === undefined ? 'en' : input.language;

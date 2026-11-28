@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, and project listing are complete; project detail retrieval is in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, listing, and detail retrieval are complete; project rename is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 7.4 adds owner-checked project detail retrieval and loads the exact current brief version referenced by the project. Steps 6.2–6.4 and 7.1–7.3 have been accepted. No project rename/delete endpoints exist yet.
+**Current focus:** Step 7.5 adds a title-only project rename operation with owner checks and save feedback. Steps 6.2–6.4 and 7.1–7.4 have been accepted. Rename does not create or edit brief versions.
 
 ## MVP feature map
 
@@ -90,10 +90,14 @@ Each step is intended to be small enough to understand and review in one sitting
 **Step 7.3 behavior and acceptance:** `GET /v1/projects` requires the verified user and queries only `users/{uid}/projects` where `isDeleted == false`. Results order by `updatedAt` descending, then document ID ascending. `limit` defaults to 20 and is bounded to 1–50. An opaque cursor contains the exact last-seen timestamp and project ID; each page reads one extra result to determine `nextCursor`. Malformed/repeated parameters return 422; data access failures return a safe 503. A composite index for soft-delete filtering and stable ordering is included. No other project endpoints are added.
 
 **Step 7.3 QA sign-off (November 29, 2026):** Pass. QA verified authentication, owner-only/non-deleted results, summary-only fields, page sizes 20/50, 51-record cursor pagination with no duplicates/gaps, stable ID tie-breaking for equal timestamps, terminal `nextCursor: null`, and 422 errors for invalid/repeated pagination values and malformed cursors. Typecheck, build, `git diff --check`, and Firestore index JSON parsing passed. Emulator test data was removed. The web bundle warning above 500 KB remains. Deploy the composite index before production use.
-- [ ] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.
+- [x] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.
 
 **Step 7.4 behavior and acceptance:** `GET /v1/projects/{projectId}` loads only beneath the verified user's path, confirms the stored owner UID, and loads the exact brief version referenced by the project. It returns the `ProjectResource` API view only, excluding Firestore-only fields. Missing, deleted, and non-owned projects return the same 404. Invalid stored pointers/records return a safe internal error; Firestore read failures return a safe 503. No project mutation is added by this step.
+
+**Step 7.4 QA sign-off (November 29, 2026):** Pass. QA verified owner 200, current brief pointer, API-safe fields and ISO timestamps, generic 404 for missing/deleted/foreign/other-user-path projects, 401 without auth, 404 for malformed IDs, and safe 500 for a missing referenced brief. Typecheck/build/diff checks passed; emulator records were removed. The web bundle warning above 500 KB remains.
 - [ ] **7.5 Rename a project.** Add title update with bounds and save feedback.
+
+**Step 7.5 behavior and acceptance:** `PATCH /v1/projects/{projectId}` accepts only a `title`, trims it, and enforces 1–120 Unicode code points with no control characters. It updates only the owner-scoped project title and `updatedAt` in a Firestore transaction; it does not mutate or append a brief version. Success returns `{id,title,updatedAt}`. Missing, deleted, and non-owned projects return the same generic 404; invalid bodies/titles return 422; database failures return a safe 503.
 - [ ] **7.6 Soft-delete a project.** Hide it from normal lists; defer media cleanup until that workflow exists.
 - [x] **8.1 Build the dashboard empty state.** Help a new user understand that project creation is the next capability.
 - [ ] **8.2 Connect project list to the dashboard.** Show real project title, status, and last-updated time.

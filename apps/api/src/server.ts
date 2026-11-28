@@ -6,6 +6,7 @@ import { ApiError } from './errors.js';
 import { registerCreateProjectRoute } from './projects/createProject.js';
 import { registerGetProjectRoute } from './projects/getProject.js';
 import { registerListProjectsRoute } from './projects/listProjects.js';
+import { registerRenameProjectRoute } from './projects/renameProject.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -77,6 +78,7 @@ export function buildServer(): FastifyInstance {
   registerCreateProjectRoute(app);
   registerListProjectsRoute(app);
   registerGetProjectRoute(app);
+  registerRenameProjectRoute(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
