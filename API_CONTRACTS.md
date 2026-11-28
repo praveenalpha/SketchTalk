@@ -196,12 +196,15 @@ Public liveness/readiness endpoint. It must not disclose provider configuration,
 
 #### `GET /v1/projects?limit=20&cursor=<opaque>`
 
-Returns only the authenticated user's non-deleted projects, ordered by `updatedAt` descending.
+Returns only the authenticated user's non-deleted projects, ordered by `updatedAt` descending and then project ID ascending as a stable tie-breaker.
 
 | Parameter | Rules |
 | --- | --- |
 | `limit` | Optional integer, default 20, maximum 50. |
 | `cursor` | Optional opaque cursor from the previous response. |
+
+`limit` may be supplied once; values must be positive integers from 1 through 50. A cursor must be passed through unchanged and is scoped to the authenticated user's project collection. Malformed or repeated pagination parameters return `422 validation_failed`.
+The matching composite index is maintained in [`infra/firebase/firestore.indexes.json`](./infra/firebase/firestore.indexes.json); deploy it before enabling this query against a production Firestore database.
 
 **Response — `200 OK`**
 

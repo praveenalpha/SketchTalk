@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { verifyFirebaseIdToken, type AuthenticatedUser } from './auth/verifyFirebaseToken.js';
 import { ApiError } from './errors.js';
 import { registerCreateProjectRoute } from './projects/createProject.js';
+import { registerListProjectsRoute } from './projects/listProjects.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -73,6 +74,7 @@ export function buildServer(): FastifyInstance {
   app.get('/healthz', async () => ({ status: 'ok', service: 'sketchtalk-api' }));
   app.get('/v1/healthz', async () => ({ status: 'ok', version: '1.0.0' }));
   registerCreateProjectRoute(app);
+  registerListProjectsRoute(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
