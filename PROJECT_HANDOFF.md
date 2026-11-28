@@ -129,12 +129,12 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 4. Confirm the checked-out branch and latest commit. Until local commits are pushed, the remote will not include the rename, soft-delete, dashboard list, or dashboard action features.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Steps 9.3 and 9.4 passed API/build restoration QA. Browser navigation/refresh checks remain open. Step 10.1 review schema is implemented; run its boundary checks and typecheck/build before starting the mock reviewer.
+6. Steps 9.3 and 9.4 passed API/build restoration QA. Browser navigation/refresh checks remain open. Step 10.1 schema passed QA. Step 10.2 local mock reviewer is implemented; QA it before connecting it through the API.
 
 ## 8. Immediate next actions
 
-1. QA Step 10.1: review-schema boundaries, category/severity/disposition allowlists, and text/count limits; run typecheck/build.
+1. QA Step 10.2: deterministic results, audience/example/absolute-wording triggers, schema compatibility, and typecheck/build.
 2. Verify Step 9.4 project reopen/refresh in a browser when browser control is available; rerun the Step 9.1 shared-duration check and complete open browser checks for Steps 8.2–8.3 and 9.2–9.4.
-3. After Step 10.1 sign-off, implement Step 10.2, the deterministic local mock reviewer.
+3. After Step 10.2 sign-off, implement Step 10.3, the authenticated review API operation.
 4. Push all local commits when GitHub access is available.
 
