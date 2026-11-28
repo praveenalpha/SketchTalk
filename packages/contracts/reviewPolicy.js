@@ -112,3 +112,29 @@ export function parseReviewFinding(input) {
   }).findings[0];
   return { id, ...modelFinding, disposition: input.disposition };
 }
+
+/** Validate the API resource shape before the web app renders review data. */
+export function parseReviewResource(input) {
+  if (!isRecord(input) || !hasOnlyKeys(input, new Set([
+    'id', 'briefVersionId', 'status', 'summary', 'findings', 'createdAt', 'completedAt',
+  ]))) {
+    throw new ReviewSchemaError('Review resource contains unsupported fields.');
+  }
+  const id = textField(input.id, 'id', 100);
+  const briefVersionId = textField(input.briefVersionId, 'briefVersionId', 100);
+  if (!reviewStatuses.includes(input.status)) throw new ReviewSchemaError('Review status is unsupported.');
+  const content = parseReviewOutput({ summary: input.summary, findings: [] });
+  if (!Array.isArray(input.findings) || input.findings.length > reviewLimits.findingCount) {
+    throw new ReviewSchemaError(`findings must be an array of at most ${reviewLimits.findingCount} items.`);
+  }
+  const findings = input.findings.map(parseReviewFinding);
+  const createdAt = textField(input.createdAt, 'createdAt', 40);
+  const completedAt = input.completedAt === null ? null : textField(input.completedAt, 'completedAt', 40);
+  if (Number.isNaN(Date.parse(createdAt)) || (completedAt !== null && Number.isNaN(Date.parse(completedAt)))) {
+    throw new ReviewSchemaError('Review timestamps must be valid date-time values.');
+  }
+  if (input.status === 'completed' && completedAt === null) {
+    throw new ReviewSchemaError('A completed review must have a completion timestamp.');
+  }
+  return { id, briefVersionId, status: input.status, ...content, findings, createdAt, completedAt };
+}

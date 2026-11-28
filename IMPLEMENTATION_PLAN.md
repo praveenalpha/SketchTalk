@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, dashboard, project CRUD/listing, brief editing/versioning/restoration, shared brief policy, and advisory-review result schema are implemented; local mock reviewer added and awaiting QA
+**Status:** Public site, Google authentication, Firebase profile persistence, dashboard, project CRUD/listing, brief editing/versioning/restoration, advisory-review schema, review API/UI, stale-review handling, and gated Gemini adapter are implemented; Steps 10.2–10.6 await combined QA
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 10.2 adds deterministic local review behavior behind the provider boundary. Next is Step 10.3, the authenticated review API operation. Browser UI verification for Steps 8.2–8.3 and the 9.2–9.4 forms remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
+**Current focus:** Steps 10.3–10.6 are implemented together: saved-version review API, review UI/dispositions, stale review invalidation, and gated Gemini provider. Awaiting your combined QA. Browser UI verification for Steps 8.2–8.3 and the 9.2–10.5 screens remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
 
 ## MVP feature map
 
@@ -146,16 +146,22 @@ Each step is intended to be small enough to understand and review in one sitting
 
 **Step 10.1 behavior and implementation:** Added shared review categories, severity/disposition/status enums, bounded text/count policy, TypeScript resource/output types, and runtime parsers for untrusted reviewer output and persisted findings in `@sketchtalk/contracts/reviewPolicy`. Unknown fields, unsupported enum values, blank/oversized messages, and more than 12 findings are rejected. Model output contains only summary and finding content; the server assigns stable IDs and starts user disposition at `pending`. Review content is advisory and cannot be represented as a verified fact-check.
 
-**Step 10.1 QA status:** Implementation is complete; boundary validation and workspace typecheck/build remain to be verified.
+**Step 10.1 QA sign-off (November 29, 2026):** Pass. Typecheck/build and runtime boundary checks passed for all enum combinations, dispositions, trim/Unicode boundaries, optional suggestions, 12-finding maximum, and 14 invalid cases. All allowlists/limits are frozen. The bundle warning is about 802 kB.
 - [x] **10.2 Add a local mock reviewer.** Produce deterministic review responses for manual UI development without paid provider calls.
 
-**Step 10.2 behavior and implementation:** Added a `BriefReviewer` interface and `LocalMockBriefReviewer` implementation under `apps/api/src/reviews`. It deterministically checks for audience context, concrete examples in instructional descriptions, and absolute wording that may need qualification. Every result passes through the shared Step 10.1 parser. The mock makes no network/provider calls, invents no verified fact-checks, and assigns no IDs/dispositions; those are review orchestration responsibilities. It is not connected to an API route until Step 10.3.
+**Step 10.2 behavior and implementation:** Added a `BriefReviewer` interface and `LocalMockBriefReviewer` implementation under `apps/api/src/reviews`. It deterministically checks for audience context, concrete examples in instructional descriptions, and absolute wording that may need qualification. Every result passes through the shared Step 10.1 parser. The mock makes no network/provider calls, invents no verified fact-checks, and assigns no IDs/dispositions; those are review orchestration responsibilities. It is available through Step 10.3's provider selection.
 
 **Step 10.2 QA status:** Implementation is complete; repeatability, rule triggers, schema compatibility, and workspace typecheck/build remain to be verified.
-- [ ] **10.3 Add review API operation.** Tie the review to the exact brief version and return cached results unless a fresh review is requested.
-- [ ] **10.4 Render review suggestions.** Separate user text from suggestions; provide accept/dismiss and uncertainty copy.
-- [ ] **10.5 Edit and rerun review.** Create a new brief version and ensure old findings cannot appear as current.
-- [ ] **10.6 Choose and connect the AI provider.** Confirm model, data terms, output limits, price controls, and server-side secret setup before live calls.
+- [x] **10.3 Add review API operation.** Tie the review to the exact brief version and return cached results unless a fresh review is requested.
+- [x] **10.4 Render review suggestions.** Separate user text from suggestions; provide accept/dismiss and uncertainty copy.
+- [x] **10.5 Edit and rerun review.** Create a new brief version and ensure old findings cannot appear as current.
+- [x] **10.6 Choose and connect the AI provider.** Confirm model, data terms, output limits, price controls, and server-side secret setup before live calls.
+
+**Steps 10.3–10.6 behavior and implementation:** The authenticated API creates, caches, loads, and updates dispositions for owner-scoped reviews tied to exact brief version IDs. Cache hits are reused unless `force` is true. A review that finishes after the brief changes is retained as history but does not become current. The project page restores only the review matching the current brief version, renders advisory findings separately from user text, and supports accepting/dismissing each suggestion. Saving a brief clears the review UI and stale workflow pointer; “Review again” explicitly requests a fresh result.
+
+The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, requests schema-constrained JSON, sends only description and duration, limits output to 1,000 tokens, disables grounding, caches results by brief version, and caps uncached live attempts at 20 per user per UTC day. A content-free usage event records token counts and estimated cost. Live mode additionally requires `BRIEF_REVIEW_PROVIDER=gemini`, a server-side `GEMINI_API_KEY`, and `GEMINI_PAID_SERVICE_CONFIRMED=true`; it remains disabled until an operator configures these values in the ignored local environment or hosting secret manager. The configured Google Cloud project must have active billing.
+
+**Steps 10.3–10.6 QA status:** Implementation is complete; combined API/emulator, UI, concurrency/staleness, provider-schema, and build QA is pending. No live Gemini request was sent during implementation.
 
 ### Phase 4 — Script, scene plan, and approval
 

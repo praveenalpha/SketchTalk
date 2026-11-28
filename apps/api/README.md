@@ -1,6 +1,6 @@
 # SketchTalk API
 
-The API uses Fastify and Firebase Admin. All `/v1/*` routes require a verified Firebase ID token except `GET /v1/healthz`. The existing `/healthz` liveness route is also public. Project create/list/detail/rename/soft-delete routes are implemented; review, planning, and generation routes remain future work.
+The API uses Fastify and Firebase Admin. All `/v1/*` routes require a verified Firebase ID token except `GET /v1/healthz`. The existing `/healthz` liveness route is also public. Project CRUD and brief review routes are implemented; planning and generation routes remain future work.
 
 ## Local Firebase Emulator setup
 
@@ -13,6 +13,14 @@ Local development uses a demo project ID so the app cannot accidentally access a
 5. In separate terminals, run `npm run dev:api` and `npm run dev:web`.
 
 The API loads `.env.api.local` using Node's `--env-file-if-exists`; this file is ignored by Git. Set `PORT=8081` in it (the API default is also 8081). `WEB_ORIGINS` is a comma-separated exact-origin allowlist for browser access; local defaults allow Vite at `127.0.0.1:5173` and `localhost:5173`, while production must set the deployed web origin explicitly. The API handles only the allowed origins' preflight requests and permits the bearer authorization/content-type headers used by the web client. The web SDK connects to the local Auth and Firestore emulators only when `VITE_USE_FIREBASE_EMULATORS=true`. The API Admin SDK connects to them through `FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`. All three Firebase project ID values must remain `demo-sketchtalk-local`.
+
+## Brief review providers
+
+Review requests use the deterministic local mock by default (`BRIEF_REVIEW_PROVIDER=mock`) and make no external model call. To enable live Gemini review, use the fixed `gemini-2.5-flash-lite` model and set `BRIEF_REVIEW_PROVIDER=gemini`, `GEMINI_API_KEY`, and `GEMINI_PAID_SERVICE_CONFIRMED=true`. Use an API key from a Google Cloud project with active billing; the API cannot verify billing status from the key itself. Keep the key in the ignored `.env.api.local` for local development and use Google Secret Manager or the hosting platform's secret store in production. Never put it in a web `VITE_*` variable or commit it.
+
+The live reviewer sends only the current brief description and selected duration, requests schema-constrained JSON, caps generated output at 1,000 tokens, does not use search grounding, caches completed reviews by brief version unless `force` is requested, and limits uncached live calls to 20 per user per UTC day. Token usage and an estimated USD cost are stored in a content-free usage event. Current Gemini 2.5 Flash-Lite standard paid rates are $0.10 per million text input tokens and $0.40 per million output tokens; rates may change. Google's paid-service terms say prompts and responses are not used to improve Google products, while limited retention for safety/security may apply. Review remains advisory, not a fact-check. See the [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [structured output guide](https://ai.google.dev/gemini-api/docs/structured-output), and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+
+The 20-per-user daily cap is not a project-wide spending cap. Set a [Google Cloud billing budget](https://cloud.google.com/billing/docs/how-to/budgets) or an eligible [spend cap](https://cloud.google.com/billing/docs/how-to/budgets-spend-caps) for the billing project before enabling live calls; an alerts-only budget notifies you but does not itself stop billing. The spend-cap feature may not be available for every account/service combination.
 
 Firebase Admin uses Application Default Credentials for non-emulator runs. Set `FIREBASE_PROJECT_ID` and ADC via `GOOGLE_APPLICATION_CREDENTIALS` (path outside this repository) or the hosting runtime identity. Never commit service-account JSON or put it in a `VITE_*` variable. In emulator mode the API initializes with the project ID and does not need ADC.
 

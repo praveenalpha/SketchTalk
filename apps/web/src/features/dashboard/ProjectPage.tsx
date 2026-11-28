@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
+import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { getProject, ProjectsApiError, updateBrief } from './projectsApi';
+import { createReview, getProject, getReview, ProjectsApiError, updateBrief, updateReviewDisposition } from './projectsApi';
 import './dashboard.css';
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
@@ -18,6 +19,18 @@ const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
   deleted: 'Deleted',
 };
 
+const reviewCategoryLabels: Record<ReviewFinding['category'], string> = {
+  clarity: 'Clarity',
+  completeness: 'Completeness',
+  possible_accuracy_issue: 'Possible accuracy issue',
+};
+
+const reviewSeverityLabels: Record<ReviewFinding['severity'], string> = {
+  note: 'Note',
+  suggestion: 'Suggestion',
+  concern: 'Check this',
+};
+
 export function ProjectPage({ projectId }: { projectId: string }) {
   const { user } = useAuth();
   const [project, setProject] = useState<ProjectResource | null>(null);
@@ -29,10 +42,28 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [description, setDescription] = useState('');
   const [duration, setDuration] = useState<UpdateBriefRequest['targetDurationSeconds']>(defaultProjectSettings.targetDurationSeconds);
   const [voiceId, setVoiceId] = useState<UpdateBriefRequest['voiceId']>(defaultProjectSettings.voiceId);
+  const [review, setReview] = useState<ReviewResource | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [updatingFindingId, setUpdatingFindingId] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
     return getProject(await user.getIdToken(), projectId, signal);
+  }, [projectId, user]);
+
+  const restoreReview = useCallback(async (loadedProject: ProjectResource, signal?: AbortSignal) => {
+    setReview(null);
+    setReviewError(null);
+    if (!user || !loadedProject.latestReviewId) return;
+    try {
+      const response = await getReview(await user.getIdToken(), projectId, loadedProject.latestReviewId);
+      if (signal?.aborted) return;
+      setReview(response.isCurrent && response.review.briefVersionId === loadedProject.brief.versionId ? response.review : null);
+    } catch (cause: unknown) {
+      if (signal?.aborted) return;
+      setReviewError(cause instanceof ProjectsApiError ? cause.message : 'The saved review could not be loaded.');
+    }
   }, [projectId, user]);
 
   useEffect(() => {
@@ -44,7 +75,10 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     setIsEditing(false);
     setSaveMessage(null);
     void load(controller.signal)
-      .then(setProject)
+      .then(async (loadedProject) => {
+        setProject(loadedProject);
+        await restoreReview(loadedProject, controller.signal);
+      })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         setError(cause instanceof ProjectsApiError ? cause.message : 'We could not load this project. Please try again.');
@@ -56,13 +90,15 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       controller.abort();
       document.title = 'SketchTalk — Turn ideas into animated stories';
     };
-  }, [load]);
+  }, [load, restoreReview]);
 
   const handleRetry = async () => {
     setIsLoading(true);
     setError(null);
     try {
-      setProject(await load());
+      const loadedProject = await load();
+      setProject(loadedProject);
+      await restoreReview(loadedProject);
     } catch (cause: unknown) {
       setError(cause instanceof ProjectsApiError ? cause.message : 'We could not load this project. Please try again.');
     } finally {
@@ -70,8 +106,51 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const runReview = async (force: boolean) => {
+    if (!user || !project || isReviewing || isEditing) return;
+    setIsReviewing(true);
+    setReviewError(null);
+    try {
+      const response = await createReview(await user.getIdToken(), projectId, {
+        briefVersionId: project.brief.versionId,
+        force,
+      });
+      if (!response.isCurrent || response.review.briefVersionId !== project.brief.versionId) {
+        setReview(null);
+        const current = await load();
+        setProject(current);
+        await restoreReview(current);
+        setReviewError('This brief changed while the review was running. Reload the project and review the saved version.');
+        return;
+      }
+      setReview(response.review);
+      const updatedProject = await load();
+      setProject(updatedProject);
+    } catch (cause: unknown) {
+      setReviewError(cause instanceof ProjectsApiError ? cause.message : 'We could not review this brief. Please try again.');
+    } finally {
+      setIsReviewing(false);
+    }
+  };
+
+  const setFindingDisposition = async (finding: ReviewFinding, disposition: ReviewDisposition) => {
+    if (!user || !review || updatingFindingId) return;
+    const previous = review;
+    setUpdatingFindingId(finding.id);
+    setReviewError(null);
+    setReview({ ...review, findings: review.findings.map((item) => item.id === finding.id ? { ...item, disposition } : item) });
+    try {
+      await updateReviewDisposition(await user.getIdToken(), projectId, review.id, finding.id, disposition);
+    } catch (cause: unknown) {
+      setReview(previous);
+      setReviewError(cause instanceof ProjectsApiError ? cause.message : 'We could not save your response. Please try again.');
+    } finally {
+      setUpdatingFindingId(null);
+    }
+  };
+
   const beginEditing = () => {
-    if (!project) return;
+    if (!project || isReviewing) return;
     setDescription(project.brief.description);
     setDuration(project.brief.targetDurationSeconds);
     setVoiceId(project.brief.voiceId);
@@ -99,6 +178,8 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         visualStyleId: project.brief.visualStyleId,
       });
       setProject(saved);
+      setReview(null);
+      setReviewError(null);
       setIsEditing(false);
       setSaveMessage('Your brief is saved as a new version.');
     } catch (cause: unknown) {
@@ -131,7 +212,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             </div>
             <section className="project-brief-panel" aria-labelledby="project-brief-title">
               <div className="project-brief-heading"><div><span className="dashboard-coming-soon">YOUR DESCRIPTION</span><h2 id="project-brief-title">The idea behind this video</h2></div>
-                {!isEditing && <button className="project-edit-button" type="button" onClick={beginEditing}>Edit brief</button>}
+                {!isEditing && <button className="project-edit-button" type="button" onClick={beginEditing} disabled={isReviewing}>Edit brief</button>}
               </div>
               {isEditing ? (
                 <form className="project-brief-form" onSubmit={(event) => void saveBrief(event)}>
@@ -161,7 +242,40 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </>
               )}
             </section>
-            <p className="project-next-step"><span aria-hidden="true">✧</span> Review suggestions and scene planning will be available in the next creation steps.</p>
+            <section className="project-review-panel" aria-labelledby="project-review-title">
+              <div className="project-review-heading">
+                <div><span className="dashboard-coming-soon">ADVISORY REVIEW</span><h2 id="project-review-title">Make the idea clearer</h2></div>
+                <button className="dashboard-primary-action" type="button" onClick={() => void runReview(Boolean(review))} disabled={isReviewing || isEditing || isSaving}>
+                  {isReviewing ? 'Reviewing…' : review ? 'Review again' : 'Review my idea'}
+                </button>
+              </div>
+              <p className="project-review-disclaimer">Your saved description is processed by SketchTalk’s configured review service. When live review is enabled, that service is Google Gemini. Suggestions are advisory, not a fact-check; please verify important claims yourself. Accepting a suggestion records your choice but does not edit your description.</p>
+              {reviewError && <p className="project-review-error" role="alert">{reviewError}</p>}
+              {isReviewing && <p className="project-review-loading" role="status">Checking the saved version of your description…</p>}
+              {review && review.briefVersionId === project.brief.versionId && (
+                <div className="project-review-result">
+                  <p className="project-review-summary">{review.summary}</p>
+                  {review.findings.length === 0 ? <p className="project-review-empty">No suggestions from this review. You can still edit your description whenever you like.</p> : (
+                    <ul className="project-review-findings">
+                      {review.findings.map((finding) => (
+                        <li className="project-review-finding" key={finding.id}>
+                          <div className="project-review-tags"><span>{reviewCategoryLabels[finding.category]}</span><span className={`review-severity-${finding.severity}`}>{reviewSeverityLabels[finding.severity]}</span></div>
+                          <p>{finding.message}</p>
+                          {finding.suggestedQuestion && <p className="project-review-suggestion"><strong>Consider:</strong> {finding.suggestedQuestion}</p>}
+                          {finding.suggestedRewrite && <p className="project-review-suggestion"><strong>Possible wording:</strong> {finding.suggestedRewrite}</p>}
+                          <div className="project-review-actions" aria-label="Your response to this suggestion">
+                            <button type="button" className={finding.disposition === 'accepted' ? 'is-selected' : ''} onClick={() => void setFindingDisposition(finding, 'accepted')} disabled={updatingFindingId !== null}>{updatingFindingId === finding.id ? 'Saving…' : 'Accept suggestion'}</button>
+                            <button type="button" className={finding.disposition === 'dismissed' ? 'is-selected' : ''} onClick={() => void setFindingDisposition(finding, 'dismissed')} disabled={updatingFindingId !== null}>Dismiss</button>
+                            {finding.disposition !== 'pending' && <span className="project-review-disposition">{finding.disposition === 'accepted' ? 'Accepted' : 'Dismissed'}</span>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
+            <p className="project-next-step"><span aria-hidden="true">✧</span> Scene planning will be available in the next creation step.</p>
           </>
         )}
       </main>

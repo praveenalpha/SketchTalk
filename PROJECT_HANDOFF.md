@@ -129,12 +129,13 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 4. Confirm the checked-out branch and latest commit. Until local commits are pushed, the remote will not include the rename, soft-delete, dashboard list, or dashboard action features.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. Steps 9.3 and 9.4 passed API/build restoration QA. Browser navigation/refresh checks remain open. Step 10.1 schema passed QA. Step 10.2 local mock reviewer is implemented; QA it before connecting it through the API.
+6. Steps 9.3, 9.4, and 10.1 passed QA. Steps 10.3–10.6 are implemented together; run combined typecheck/build, emulator, API boundary, and browser QA. Live Gemini remains disabled until its server-side key and paid-service acknowledgement are configured.
 
 ## 8. Immediate next actions
 
-1. QA Step 10.2: deterministic results, audience/example/absolute-wording triggers, schema compatibility, and typecheck/build.
-2. Verify Step 9.4 project reopen/refresh in a browser when browser control is available; rerun the Step 9.1 shared-duration check and complete open browser checks for Steps 8.2–8.3 and 9.2–9.4.
-3. After Step 10.2 sign-off, implement Step 10.3, the authenticated review API operation.
+1. QA Steps 10.3–10.6 together: ownership, cache/force behavior, stale-version races, finding dispositions, UI uncertainty copy, provider config/schema, daily cap, and usage events.
+2. Run typecheck/build and local emulator checks. Browser test review, accept/dismiss, edit, rerun, and reopen flows when available.
+3. Configure live Gemini only after confirming the billing-enabled Google Cloud project and keeping its API key in local ignored configuration or a hosting secret manager.
+4. Verify Step 9.4 reopen/refresh in a browser; rerun the Step 9.1 shared-duration check and complete browser checks for Steps 8.2–8.3 and 9.2–9.4.
 4. Push all local commits when GitHub access is available.
 

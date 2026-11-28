@@ -18,7 +18,8 @@ Build a web application that saves each user's written brief and editable video 
 | Authentication | Firebase Authentication with Google sign-in | Selected for MVP |
 | Project and job records | Cloud Firestore | Selected for MVP; one owner-scoped document model |
 | Backend API | Node.js + TypeScript on Google Cloud Run | Proposed; verify provider SDK support and deployment workflow |
-| AI review and plan generation | Gemini Flash API, paid tier, called only by backend | Candidate; benchmark structured-output quality and confirm data terms |
+| AI brief review | Gemini 2.5 Flash-Lite Developer API on paid service, server only | Selected for MVP; local deterministic mock remains default until explicitly enabled |
+| AI plan generation | Gemini API behind `PlanGenerator` | Candidate; evaluate separately before implementation |
 | Narration | Google Cloud Text-to-Speech Neural2, English India and US voices | Candidate; select after listening to generated audio and confirming terms |
 | Async work dispatch | Cloud Tasks calling a private Cloud Run generation worker | Proposed; use bounded retries and idempotency |
 | Scene animation and MP4 render | Versioned scene JSON → Motion Canvas or SVG/Canvas renderer → FFmpeg | Renderer remains a spike decision |
@@ -294,6 +295,7 @@ Do not record user content in routine logs. For support debugging, provide an ex
 | ADR-009 | Use Cloudflare R2 for video artifacts | Provisional | Lower download egress exposure, with additional provider integration |
 | ADR-010 | 720p, 16:9, 24 fps; initial artifact retention 30 days | Proposed | Matches the sample and constrains render/storage cost; confirm during MVP implementation |
 | ADR-011 | Use Fastify 5 for the HTTP API | Selected | Static JSON Schemas cover request validation and response serialization; lifecycle hooks and generated request IDs fit the API's authentication and error-handling needs |
+| ADR-012 | Use Gemini 2.5 Flash-Lite for live brief review | Selected | Low-cost structured text review; paid service avoids product improvement use of submitted prompts, and server-side caps constrain spend |
 
 ### ADR-011 — Fastify for the HTTP API
 
@@ -305,12 +307,22 @@ Do not record user content in routine logs. For support debugging, provide an ex
 
 **Consequences:** The API adds Fastify and its schema tooling when implementation begins. The existing health endpoint will be migrated first, then Firebase ID-token verification and product routes will be added. See the official [Fastify validation and serialization guide](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/), [hooks guide](https://fastify.dev/docs/latest/Reference/Hooks/), and [logging guide](https://fastify.dev/docs/latest/Reference/Logging/).
 
+### ADR-012 — Gemini for live brief review
+
+**Decision:** Use Google's Gemini Developer API with `gemini-2.5-flash-lite` for live brief review. Keep the deterministic local reviewer as the default provider; an operator must explicitly set the live provider, a server-side API key, and the paid-service acknowledgement before content is sent to Google.
+
+**Cost and data controls:** The current standard paid rates are $0.10 per million text input tokens and $0.40 per million output tokens. The request caps output at 1,000 tokens, does not enable grounding, reuses the cached review for the same brief version unless `force` is requested, and permits at most 20 live review attempts per user per UTC day. Token usage is recorded without storing prompts in the usage event. Google states paid-service prompts/responses are not used to improve products, while limited retention may occur for safety/security. The configured key's Cloud project must have active billing; the API cannot independently prove that billing tier. The live integration remains disabled until an operator supplies those settings.
+
+The application limit is per user, not a hard project-wide dollar cap. Configure Google Cloud budget alerts for the billing project; Google notes budget alerts notify but do not automatically cap spend.
+
+**Alternatives considered:** Keep the local deterministic rules only (no external data transfer, but shallow feedback); use a larger Gemini Flash model (higher token cost); or choose a different hosted model after quality/cost benchmarks. Plan generation remains a separate decision. See [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+
 ## 14. Open decisions for review
 
 These do not block this design draft, but should be resolved before production implementation:
 
 1. Approve the proposed service stack or select alternatives in [Architecture Options](./ARCHITECTURE_OPTIONS.md).
-2. Select Gemini model and paid data-handling configuration; decide whether any source-grounded fact-check is in scope (currently no).
+2. Confirm the live Gemini review configuration and billing project before enabling it in deployment; source-grounded fact-checking remains out of scope.
 3. Pick the narration provider after comparing real English India/US audio samples.
 4. Choose Motion Canvas vs SVG/Canvas + FFmpeg after rendering 30/60/90-second samples and checking export quality, license, and worker memory/time.
 5. Confirm storage provider, retention period, and initial monthly cost ceiling.

@@ -7,6 +7,8 @@ import type {
   UpdateBriefRequest,
 } from '@sketchtalk/contracts';
 import { projectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
+import { parseReviewResource } from '@sketchtalk/contracts/reviewPolicy';
+import type { ReviewDisposition, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 
 export class ProjectsApiError extends Error {}
 
@@ -109,7 +111,7 @@ async function requestProjectApi<T>(
       throw new ProjectsApiError('Your sign-in session needs to be refreshed. Please sign out and sign in again.');
     }
     if (response.status === 404) throw new ProjectsApiError('This project could not be found. Refresh the dashboard and try again.');
-    if (response.status === 422) {
+    if (response.status === 409 || response.status === 422 || response.status === 429) {
       try {
         const problem: unknown = await response.json();
         if (typeof problem === 'object' && problem !== null && 'detail' in problem && typeof problem.detail === 'string') {
@@ -118,7 +120,11 @@ async function requestProjectApi<T>(
       } catch (error) {
         if (error instanceof ProjectsApiError) throw error;
       }
-      throw new ProjectsApiError('Please check the project details and try again.');
+      throw new ProjectsApiError(response.status === 429
+        ? 'You have reached today’s live review limit. Try again tomorrow.'
+        : response.status === 409
+          ? 'The saved version changed. Reload the project and try again.'
+          : 'Please check the project details and try again.');
     }
     throw new ProjectsApiError('The project could not be saved. Please try again.');
   }
@@ -161,5 +167,67 @@ export function deleteProject(idToken: string, projectId: string): Promise<Delet
     idToken,
     `/projects/${encodeURIComponent(projectId)}`,
     'DELETE',
+  );
+}
+
+export interface ReviewResponse {
+  review: ReviewResource;
+  cached: boolean;
+  isCurrent: boolean;
+}
+
+function parseReviewEnvelope(value: unknown, hasCacheFlag: boolean): ReviewResponse {
+  if (typeof value !== 'object' || value === null || !('review' in value) || !('isCurrent' in value)
+    || typeof value.isCurrent !== 'boolean'
+    || (hasCacheFlag && (!('cached' in value) || typeof value.cached !== 'boolean'))) {
+    throw new ProjectsApiError('The review service returned an unreadable response.');
+  }
+  try {
+    return {
+      review: parseReviewResource(value.review),
+      cached: hasCacheFlag && 'cached' in value && value.cached === true,
+      isCurrent: value.isCurrent,
+    };
+  } catch {
+    throw new ProjectsApiError('The review service returned an unreadable response.');
+  }
+}
+
+export async function createReview(
+  idToken: string,
+  projectId: string,
+  input: { briefVersionId: string; force: boolean },
+): Promise<ReviewResponse> {
+  const result = await requestProjectApi<unknown>(idToken, `/projects/${encodeURIComponent(projectId)}/reviews`, 'POST', input);
+  return parseReviewEnvelope(result, true);
+}
+
+export async function getReview(idToken: string, projectId: string, reviewId: string): Promise<ReviewResponse> {
+  const result = await requestProjectApi<unknown>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/reviews/${encodeURIComponent(reviewId)}`,
+  );
+  return parseReviewEnvelope(result, false);
+}
+
+export interface ReviewDispositionResponse {
+  reviewId: string;
+  findingId: string;
+  disposition: ReviewDisposition;
+  updatedAt: string;
+}
+
+export function updateReviewDisposition(
+  idToken: string,
+  projectId: string,
+  reviewId: string,
+  findingId: string,
+  disposition: ReviewDisposition,
+): Promise<ReviewDispositionResponse> {
+  return requestProjectApi<ReviewDispositionResponse>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/reviews/${encodeURIComponent(reviewId)}/findings/${encodeURIComponent(findingId)}`,
+    'PATCH',
+    { disposition },
   );
 }

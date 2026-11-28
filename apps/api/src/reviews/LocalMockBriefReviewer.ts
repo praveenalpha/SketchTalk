@@ -1,5 +1,4 @@
 import { parseReviewOutput } from '@sketchtalk/contracts/reviewPolicy';
-import type { ReviewOutput } from '@sketchtalk/contracts/reviewPolicy';
 import type { BriefReviewer, ReviewBriefInput } from './BriefReviewer.js';
 
 const instructionalLanguage = /\b(explain|teach|lesson|show|solution|steps?|how to|walk through|algorithm|concept)\b/iu;
@@ -9,7 +8,11 @@ const absoluteClaim = /\b(always|never|guaranteed|guarantee|everyone|no one|100 
 
 /** Deterministic local rules for manual development. This implementation makes no network calls. */
 export class LocalMockBriefReviewer implements BriefReviewer {
-  async review(brief: ReviewBriefInput): Promise<ReviewOutput> {
+  readonly provider = 'local-mock';
+  readonly modelId = 'rules-v1';
+  readonly promptVersion = 'mock-review-v1';
+
+  async review(brief: ReviewBriefInput) {
     const description = brief.description.trim();
     const findings: Array<Record<string, string>> = [];
 
@@ -44,7 +47,10 @@ export class LocalMockBriefReviewer implements BriefReviewer {
       ? `Local mock review: no rule-based suggestions for this ${brief.targetDurationSeconds}-second draft. This is not an accuracy check.`
       : `Local mock review: ${findings.length} suggestion${findings.length === 1 ? '' : 's'} to consider for this ${brief.targetDurationSeconds}-second draft. Feedback is advisory, not a fact-check.`;
 
-    return parseReviewOutput({ summary, findings });
+    return {
+      output: parseReviewOutput({ summary, findings }),
+      usage: { inputTokens: null, outputTokens: null },
+    };
   }
 }
 

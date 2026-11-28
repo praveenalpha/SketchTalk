@@ -37,6 +37,7 @@ users/{uid}
     idempotencyKeys/{keyHash}
     usageEvents/{usageEventId}
   monthlyUsage/{yyyyMM}
+  reviewDailyUsage/{yyyy-MM-dd}
 ```
 
 Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
@@ -153,6 +154,7 @@ AI review result tied to one exact brief version. Review content is advisory, no
 | `promptVersion` | string | On completion | Version of server-side instruction/schema. |
 | `usageEventId` | string/null | No | Links to usage ledger record. |
 | `safeErrorCode` | string/null | On failure | Never store provider secrets or raw prompt in error. |
+| `createdBy` | string | Yes | Firebase UID of the owner who requested this review. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `completedAt` | Timestamp/null | No | Set when complete or failed. |
 
@@ -298,6 +300,15 @@ Small counter/reservation record used for fast user quota enforcement. The ledge
 | `updatedAt` | Timestamp | Yes | Server timestamp. |
 
 Update quota reservation and generation creation atomically. Release or settle the reservation on terminal state. Do not rely on client-side counters.
+
+### 4.10 `users/{uid}/reviewDailyUsage/{yyyy-MM-dd}`
+
+Atomic per-user ceiling for live Gemini review calls. Count forced and uncached provider attempts before sending content to the provider; cache hits and local mock reviews do not increment it. The initial cap is 20 per UTC day. These documents contain only the count and server update timestamp and should expire after the operational retention window is selected.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `count` | number | Yes | Number of live review attempts reserved for this UTC day. |
+| `updatedAt` | Timestamp | Yes | Server timestamp. |
 
 ## 5. State and consistency rules
 

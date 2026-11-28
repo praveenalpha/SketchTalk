@@ -50,3 +50,4 @@ export interface ReviewResource extends ReviewOutput {
 export declare class ReviewSchemaError extends Error {}
 export declare function parseReviewOutput(input: unknown): ReviewOutput;
 export declare function parseReviewFinding(input: unknown): ReviewFinding;
+export declare function parseReviewResource(input: unknown): ReviewResource;

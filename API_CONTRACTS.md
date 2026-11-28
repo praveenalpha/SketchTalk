@@ -359,6 +359,8 @@ Missing, deleted, and non-owned projects return the same `404 not_found`. Missin
 
 Runs an advisory review against a specific brief version. If `briefVersionId` is omitted, the current version is used. By default, the API may return the latest completed review for that version; set `force: true` to request a fresh paid model call.
 
+The request can include the current `briefVersionId` and `force` (default `false`). A version that is no longer current returns `409 stale_brief`. Cached completed review results for the current version return `200`; a new result returns `201`. A stale result created while the brief changes may be retained for history, but returns `isCurrent: false` and does not change `latestReviewId` or workflow stage. Only a current review updates `latestReviewId` and moves the project to `needs_review`.
+
 **Request**
 
 ```json
@@ -390,11 +392,12 @@ Runs an advisory review against a specific brief version. If `briefVersionId` is
     "createdAt": "2026-11-28T10:35:00Z",
     "completedAt": "2026-11-28T10:35:08Z"
   },
-  "cached": false
+  "cached": false,
+  "isCurrent": true
 }
 ```
 
-If the selected version is no longer current, the review may still be saved for history, but the project must not move to a reviewed state for the new brief.
+If the selected version is no longer current, the review may still be saved for history, but the project must not move to a reviewed state for the new brief. Live Gemini mode is explicitly selected through server configuration; mock mode is the default. Live review requires a configured API key and paid-service acknowledgement, permits at most 20 Gemini calls per user per UTC day, caps generated output at 1,000 tokens, and does not enable search grounding. `429 review_daily_limit` indicates the per-user cap was reached. Provider and Firestore errors are returned without upstream messages or user content.
 
 ### 5.9 Update suggestion disposition
 
@@ -431,7 +434,7 @@ Loads a previously completed review and its current user dispositions so a reope
 
 **Response — `200 OK`**
 
-Returns the Review resource shape from section 4.2. The API returns `404 not_found` for an unknown review or one outside the authenticated user's project.
+Returns `{ "review": <Review resource>, "isCurrent": true|false }`. `isCurrent` is true only when the review references the project's current brief version. The API returns `404 not_found` for an unknown review or one outside the authenticated user's project.
 
 ### 5.11 Generate plan
 
@@ -658,6 +661,7 @@ Error envelope:
 | `404` | `not_found` | Missing resource or resource not owned by caller. |
 | `409` | `plan_not_approved` | Generation requested before approval. |
 | `409` | `plan_hash_mismatch` | Approval/generation uses stale plan content. |
+| `409` | `stale_brief` | Review request targets a saved version that is no longer current. |
 | `409` | `generation_in_progress` | A conflicting generation is already active. |
 | `409` | `idempotency_key_conflict` | Same key used with a different request body. |
 | `409` | `artifact_not_ready` | Delete or download requested before artifact is ready. |
@@ -665,9 +669,11 @@ Error envelope:
 | `422` | `validation_failed` | Field or cross-resource validation failed. |
 | `422` | `unsupported_option` | Voice, language, output profile, or scene type not supported. |
 | `429` | `quota_exceeded` | Per-user generation or provider budget limit reached. |
+| `429` | `review_daily_limit` | Live Gemini review attempts reached the per-user UTC daily cap. |
 | `429` | `rate_limited` | Request rate exceeded; include `Retry-After`. |
 | `502` | `provider_failed` | AI/TTS provider returned a non-retryable failure. |
 | `503` | `provider_unavailable` | Provider temporarily unavailable; retry may be allowed. |
+| `503` | `review_provider_unavailable` | Review provider is unavailable or not configured. |
 | `504` | `provider_timeout` | Synchronous review/plan call exceeded deadline. |
 | `500` | `internal_error` | Unexpected error; expose only a safe message and request ID. |
 

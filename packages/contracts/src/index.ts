@@ -14,6 +14,7 @@ export {
 export {
   parseReviewFinding,
   parseReviewOutput,
+  parseReviewResource,
   ReviewSchemaError,
   reviewCategories,
   reviewDispositions,

@@ -127,6 +127,28 @@
 .project-character-count { justify-self: end; margin: 0; color: var(--muted); font-size: 11px; }
 .project-brief-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 .project-save-message { margin: 18px 0 0; color: var(--ink-soft); font-size: 13px; }
+.project-review-panel { margin-top: 22px; padding: clamp(22px, 5vw, 34px); border: 1px solid #e8e0f0; border-radius: 24px; background: linear-gradient(145deg, #fff 0%, #fbf8ff 100%); box-shadow: 0 16px 44px rgba(55, 38, 90, .05); }
+.project-review-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.project-review-heading h2 { margin: 9px 0 0; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 26px; font-weight: 400; }
+.project-review-disclaimer { max-width: 680px; margin: 17px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.project-review-error { padding: 12px 14px; border-radius: 12px; background: #fff1ed; color: #9e3d31; font-size: 13px; }
+.project-review-loading { color: var(--ink-soft); font-size: 13px; }
+.project-review-result { margin-top: 20px; }
+.project-review-summary { margin: 0; color: var(--ink); font-size: 15px; font-weight: 650; line-height: 1.65; }
+.project-review-empty { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+.project-review-findings { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+.project-review-finding { padding: 18px; border: 1px solid #ece6f3; border-radius: 16px; background: #fff; }
+.project-review-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.project-review-tags span { padding: 5px 9px; border-radius: 999px; background: #f1ebf9; color: #554270; font-size: 10px; font-weight: 800; letter-spacing: .035em; }
+.project-review-tags .review-severity-concern { background: #fff0e7; color: #9a4a21; }
+.project-review-tags .review-severity-note { background: #e9f5ef; color: #306747; }
+.project-review-finding > p { margin: 12px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.65; }
+.project-review-finding > .project-review-suggestion { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.project-review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+.project-review-actions button { padding: 8px 11px; border: 1px solid #e7dfed; border-radius: 10px; background: #fff; color: var(--ink-soft); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.project-review-actions button.is-selected { border-color: #9073b7; background: #f2ecfa; color: #4f386b; }
+.project-review-actions button:disabled { opacity: .6; cursor: wait; }
+.project-review-disposition { color: var(--muted); font-size: 11px; }
 .project-brief-description { margin: 24px 0; color: var(--ink-soft); font-size: 16px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-brief-settings { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding-top: 20px; border-top: 1px solid var(--line); }
 .project-brief-settings div { min-width: 140px; }
