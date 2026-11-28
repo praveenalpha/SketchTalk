@@ -4,6 +4,7 @@ import type {
   ListProjectsResponse,
   ProjectResource,
   RenameProjectResponse,
+  UpdateBriefRequest,
 } from '@sketchtalk/contracts';
 import { projectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
 
@@ -135,6 +136,15 @@ export function createProject(idToken: string, input: CreateProjectRequest): Pro
 
 export function getProject(idToken: string, projectId: string, signal?: AbortSignal): Promise<ProjectResource> {
   return requestProjectApi<ProjectResource>(idToken, `/projects/${encodeURIComponent(projectId)}`, 'GET', undefined, signal);
+}
+
+export function updateBrief(idToken: string, projectId: string, input: UpdateBriefRequest): Promise<ProjectResource> {
+  return requestProjectApi<ProjectResource>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/brief`,
+    'PUT',
+    input,
+  );
 }
 
 export function renameProject(idToken: string, projectId: string, title: string): Promise<RenameProjectResponse> {

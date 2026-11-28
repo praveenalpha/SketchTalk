@@ -82,6 +82,15 @@ export interface CreateProjectRequest {
   visualStyleId?: ProjectVisualStyleId;
 }
 
+/** Complete replacement body for PUT /v1/projects/{projectId}/brief. */
+export interface UpdateBriefRequest {
+  description: string;
+  targetDurationSeconds: ProjectDurationSeconds;
+  language: ProjectLanguage;
+  voiceId: ProjectVoiceId;
+  visualStyleId: ProjectVisualStyleId;
+}
+
 /** Response body for GET /v1/projects. */
 export interface ListProjectsResponse {
   items: ProjectSummary[];

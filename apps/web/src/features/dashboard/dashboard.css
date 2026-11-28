@@ -115,6 +115,18 @@
 .project-page-title-row p { margin: 9px 0 0; color: var(--muted); font-size: 13px; }
 .project-brief-panel { padding: clamp(22px, 5vw, 42px); border: 1px solid #eee5d8; border-radius: 25px; background: var(--white); box-shadow: 0 18px 54px rgba(31, 35, 62, .06); }
 .project-brief-panel h2 { margin: 9px 0 0; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 27px; font-weight: 400; }
+.project-brief-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.project-edit-button { padding: 10px 16px; border: 1px solid #e8dfd3; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.project-edit-button:disabled { opacity: .55; cursor: wait; }
+.project-brief-form { display: grid; gap: 10px; margin-top: 24px; }
+.project-brief-form label { margin-top: 8px; color: var(--ink); font-size: 13px; font-weight: 750; }
+.project-brief-form textarea, .project-brief-form select { width: 100%; border: 1px solid #e6ded2; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+.project-brief-form textarea { min-height: 180px; padding: 13px 14px; resize: vertical; line-height: 1.65; }
+.project-brief-form select { min-height: 46px; padding: 0 12px; }
+.project-brief-form textarea:focus, .project-brief-form select:focus { outline: 3px solid rgba(255, 177, 74, .25); border-color: #ef9b38; }
+.project-character-count { justify-self: end; margin: 0; color: var(--muted); font-size: 11px; }
+.project-brief-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.project-save-message { margin: 18px 0 0; color: var(--ink-soft); font-size: 13px; }
 .project-brief-description { margin: 24px 0; color: var(--ink-soft); font-size: 16px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-brief-settings { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding-top: 20px; border-top: 1px solid var(--line); }
 .project-brief-settings div { min-width: 140px; }

@@ -118,6 +118,8 @@ Suggested values: `draft`, `reviewing`, `needs_review`, `plan_ready`, `approved`
 
 Immutable snapshot of a saved brief and generation settings. A new snapshot is created when the user makes a meaningful saved change. Do not create a new version for every keystroke; the UI can debounce edits and save at stage transitions.
 
+The explicit brief-save operation creates the next snapshot and updates `currentBriefVersionId`, `currentBriefRevision`, the project settings, workflow stage, and stale review/plan/approval/current-generation pointers in one Firestore transaction. Existing snapshots are never overwritten or deleted by a brief edit.
+
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `revision` | number | Yes | Increases for each saved brief version. |

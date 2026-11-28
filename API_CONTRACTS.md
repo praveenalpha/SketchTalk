@@ -313,6 +313,8 @@ Missing, deleted, and non-owned projects return the same `404 not_found`. Invali
 
 Creates a new immutable brief version and moves the project pointers to it. This endpoint replaces all brief/settings fields, avoiding ambiguous partial updates. Project title changes use `PATCH /v1/projects/{projectId}` and do not create a brief version.
 
+The write is atomic: the new snapshot is created and the project pointer/revision/settings are updated in one Firestore transaction. The project returns to `draft`; review, plan, approval, and current-generation pointers are cleared because they refer to the previous brief. Previous brief snapshots and generation records remain stored as history. This operation is triggered by an explicit user save; drafts are not written per keystroke.
+
 **Request**
 
 ```json
@@ -328,6 +330,8 @@ Creates a new immutable brief version and moves the project pointers to it. This
 **Response — `200 OK`**
 
 Returns the updated Project resource with a new `brief.versionId` and incremented `brief.revision`. The prior review and approval no longer apply to the current brief.
+
+Missing, deleted, and non-owned projects return the same `404 not_found`; malformed bodies or unsupported options return `422 validation_failed`; database failures return a safe `503`.
 
 ### 5.7 Delete project
 

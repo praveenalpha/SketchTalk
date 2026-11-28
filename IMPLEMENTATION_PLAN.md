@@ -122,15 +122,19 @@ Each step is intended to be small enough to understand and review in one sitting
 
 **Step 9.1 behavior and acceptance:** Maintain one shared policy module at `packages/contracts/briefPolicy.js` with matching TypeScript declarations. It defines title 1–120 and description 1–10,000 trimmed Unicode code-point bounds, suggested-title limits (10 words/80 code points), durations (30/60/90), language (`en`), voices (`en-IN-Neural2-A`, `en-US-Neural2-A`), visual style (`diagram-v1`), option labels, and defaults (60 seconds in the form; `en`, Indian-English voice, and `diagram-v1` in the API). The API validates and reads records against these allowlists; the UI uses the same options/limits/counting helper; contracts use the derived literal types. The create API continues to require a duration. Voice availability remains provisional pending TTS feasibility.
 
-**Step 9.1 QA report (November 29, 2026):** Pass with one centralization gap. Typecheck/build, policy boundary checks, and API emulator checks passed for frozen policy values, labels/defaults, allowlists, emoji-aware 120/121 title and 10,000/10,001 description boundaries, and rejection of missing duration/unsupported options. QA found the dashboard client had hard-coded durations; Step 9.2 follow-up now checks the shared duration tuple. Rerun client/typecheck/build checks after this change. Browser QA for Steps 8.2–8.3 remains open; web bundle warning above 500 KB remains.
+**Step 9.1 QA report (November 29, 2026):** Policy boundary and API checks passed. QA identified a duplicate duration allowlist in the dashboard API client; that validation now uses the shared duration tuple. The client/typecheck/build rerun remains pending. Browser QA for Steps 8.2–8.3 remains open; web bundle warning above 500 KB remains.
 
-**Step 9.1 implementation status:** Shared runtime policy, TypeScript declarations, web/API consumption, and product/API/database documentation are implemented locally. The client duration duplication is fixed; a QA rerun is pending.
+**Step 9.1 implementation status:** Shared runtime policy, TypeScript declarations, web/API consumption, and product/API/database documentation are implemented. The client duration duplication is fixed; a QA rerun is pending.
 - [ ] **9.2 Build the description form.** Add title, text input, duration choices, and voice selection using the approved Stitch flow.
 
 **Step 9.2 behavior and acceptance:** The dashboard's new-project form collects an optional title, required description, required target duration from the shared 30/60/90-second choices, and narration voice from the shared Indian-English/US-English options. Default duration is 60 seconds and default voice is Indian English. Submit all selected fields to `POST /v1/projects`; display server validation/network errors and keep the user's form values on failure. The API creates the first brief version; editing/saving later versions remains Step 9.3.
 
-**Step 9.2 implementation status:** Form and shared duration-client validation are implemented locally; awaiting typecheck/build, boundary/API checks, and browser QA.
-- [ ] **9.3 Save immutable brief versions.** Save only on explicit save or stage transition; do not create a database version per keystroke.
+**Step 9.2 QA report (November 29, 2026):** Pass. Typecheck/build and local API/emulator checks passed for both voice choices, Indian-English defaulting, and rejection of unsupported voices. Temporary QA data was removed. Dashboard browser QA and Steps 8.2–8.3 browser QA remain open; the bundle-size warning remains.
+
+**Step 9.2 implementation status:** Form and shared duration-client validation are implemented and QA signed off.
+- [x] **9.3 Save immutable brief versions.** Save only on explicit save or stage transition; do not create a database version per keystroke.
+
+**Step 9.3 behavior and implementation:** The project detail page allows explicit edits to description, duration, and narration voice. `PUT /v1/projects/{projectId}/brief` validates the complete brief/settings replacement and, in one Firestore transaction, appends an immutable revision and moves the current pointer. The project returns to draft and clears stale review, plan, approval, and current-generation pointers. Earlier snapshots remain intact. QA/typecheck/build and browser verification are pending.
 - [ ] **9.4 Restore saved drafts.** Reopen a project with its current brief and settings after navigation/refresh.
 - [ ] **10.1 Define review result schema.** Validate categories, severity, messages, and user disposition; label findings as advisory.
 - [ ] **10.2 Add a local mock reviewer.** Produce deterministic review responses for manual UI development without paid provider calls.
