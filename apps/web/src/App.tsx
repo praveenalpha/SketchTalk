@@ -1,5 +1,6 @@
 import { BrandMark } from './components/Brand';
 import { SignInPage } from './features/auth/SignInPage';
+import { PrivacyPage } from './features/privacy/PrivacyPage';
 
 const examples = [
   {
@@ -248,5 +249,6 @@ function HomePage() {
 
 export default function App() {
   if (window.location.pathname === '/sign-in') return <SignInPage />;
+  if (window.location.pathname === '/privacy') return <PrivacyPage />;
   return <HomePage />;
 }

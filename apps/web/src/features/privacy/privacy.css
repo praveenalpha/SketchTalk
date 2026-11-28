@@ -1,0 +1,25 @@
+.privacy-page { min-height: 100vh; background: var(--cream); }
+.privacy-header { display: flex; align-items: center; justify-content: space-between; width: min(1120px, calc(100% - 48px)); min-height: 84px; margin: 0 auto; border-bottom: 1px solid var(--line); }
+.privacy-home-link { color: var(--ink-soft); font-size: 14px; font-weight: 650; }
+.privacy-home-link:hover, .privacy-content a:hover { color: var(--violet); }
+.privacy-content { width: min(760px, calc(100% - 48px)); margin: 0 auto; padding: 72px 0 90px; }
+.privacy-eyebrow { margin: 0 0 14px; color: var(--violet); font-size: 12px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.privacy-eyebrow span { color: var(--gold); }
+.privacy-content h1 { margin: 0 0 16px; color: var(--ink); font-size: clamp(38px, 6vw, 58px); line-height: 1.08; letter-spacing: -1px; }
+.privacy-intro { max-width: 680px; margin: 0; color: var(--ink-soft); font-size: 18px; line-height: 1.7; }
+.privacy-updated { margin: 16px 0 42px; color: var(--muted); font-size: 13px; }
+.privacy-content section { padding: 27px 0; border-top: 1px solid var(--line); }
+.privacy-content h2 { margin: 0 0 10px; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 24px; font-weight: 400; }
+.privacy-content section p, .privacy-content li { color: var(--ink-soft); font-size: 15px; line-height: 1.75; }
+.privacy-content section p { margin: 0; }
+.privacy-content ul { display: grid; gap: 8px; margin: 14px 0 0; padding-left: 20px; }
+.privacy-content section a { color: var(--violet); text-decoration: underline; text-underline-offset: 3px; }
+.privacy-signin-link { display: inline-flex; gap: 9px; margin-top: 22px; color: var(--violet); font-size: 14px; font-weight: 700; }
+.privacy-footer { padding: 22px 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center; }
+.privacy-footer span { padding: 0 5px; color: var(--coral); }
+@media (max-width: 560px) {
+  .privacy-header { width: calc(100% - 36px); min-height: 72px; }
+  .privacy-home-link { font-size: 12px; }
+  .privacy-content { width: calc(100% - 40px); padding: 48px 0 64px; }
+  .privacy-intro { font-size: 16px; }
+}
