@@ -31,10 +31,11 @@ export interface CreatePlanResponse {
 export interface SavePlanRevisionRequest extends PlanDraftInput {
   expectedVersion: number;
 }
-export interface ApprovePlanRequest { contentHash: string }
+export interface ApprovePlanRequest { contentHash: string; acknowledgeNarrationTimingMismatch?: boolean }
 export interface SavePlanRevisionResponse { plan: PlanResource; isCurrent: boolean }
 export interface ApprovePlanResponse { plan: PlanResource; approvedAt: ApiTimestamp }
 export declare class PlanSchemaError extends Error {}
 export declare function estimateNarrationDurationSeconds(scriptText: string): number;
+export declare function isNarrationTimingMismatch(estimatedSeconds: number, targetSeconds: number): boolean;
 export declare function parsePlanDraft(input: unknown, targetDurationSeconds: number): ParsedPlanDraft;
 export declare function parsePlanResource(input: unknown): PlanResource;

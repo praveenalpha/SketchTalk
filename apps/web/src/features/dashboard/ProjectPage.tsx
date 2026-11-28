@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
 import type { PlanResource } from '@sketchtalk/contracts/planPolicy';
 import type { PlanScene, SceneVisual } from '@sketchtalk/contracts/scenePolicy';
-import { estimateNarrationDurationSeconds } from '@sketchtalk/contracts/planPolicy';
+import { estimateNarrationDurationSeconds, isNarrationTimingMismatch } from '@sketchtalk/contracts/planPolicy';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
@@ -56,6 +56,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [isApprovingPlan, setIsApprovingPlan] = useState(false);
+  const [acknowledgedPlanHash, setAcknowledgedPlanHash] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -278,11 +279,12 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   };
 
   const approveCurrentPlan = async () => {
-    if (!user || !plan || planHasChanges || plan.status !== 'draft' || isApprovingPlan) return;
+    const timingMismatch = plan !== null && isNarrationTimingMismatch(plan.estimatedDurationSeconds, project?.brief.targetDurationSeconds ?? defaultProjectSettings.targetDurationSeconds);
+    if (!user || !plan || planHasChanges || plan.status !== 'draft' || isApprovingPlan || (timingMismatch && acknowledgedPlanHash !== plan.contentHash)) return;
     setIsApprovingPlan(true);
     setPlanError(null);
     try {
-      setPlan(await approvePlan(await user.getIdToken(), projectId, plan.id, plan.contentHash));
+      setPlan(await approvePlan(await user.getIdToken(), projectId, plan.id, plan.contentHash, timingMismatch));
       setProject(await load());
     } catch (cause: unknown) {
       setPlanError(cause instanceof ProjectsApiError ? cause.message : 'We could not approve this plan. Please try again.');
@@ -408,6 +410,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   <label htmlFor="plan-script">Narration script</label>
                   <textarea id="plan-script" value={scriptDraft} onChange={(event) => setScriptDraft(event.target.value)} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} />
                   <p className="project-plan-estimate">Estimated narration: about {estimateNarrationDurationSeconds(scriptDraft)} seconds at 130 words per minute. Target video: {project.brief.targetDurationSeconds} seconds. Timing estimate is a guide.</p>
+                  {isNarrationTimingMismatch(estimateNarrationDurationSeconds(scriptDraft), project.brief.targetDurationSeconds) && <label className="project-plan-timing-warning"><input type="checkbox" checked={acknowledgedPlanHash === plan.contentHash} onChange={(event) => setAcknowledgedPlanHash(event.target.checked ? plan.contentHash : null)} disabled={planHasChanges || plan.status !== 'draft' || isApprovingPlan} /> The narration estimate is far from the target video length. I have reviewed this difference and want to approve this version.</label>}
                   <h3>Scene outline</h3>
                   <p className="project-plan-estimate">Scene durations should total about {project.brief.targetDurationSeconds} seconds.</p>
                   <ol className="project-scene-list">
@@ -466,7 +469,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   <div className="project-plan-actions">
                     <button className="project-edit-button" type="button" onClick={() => { setScriptDraft(plan.scriptText); setSceneDrafts(plan.scenes); setPlanError(null); }} disabled={!planHasChanges || isSavingPlan || plan.status !== 'draft'}>Discard edits</button>
                     <button className="dashboard-primary-action" type="button" onClick={() => void savePlan()} disabled={!planHasChanges || isSavingPlan || plan.status !== 'draft'}>{isSavingPlan ? 'Saving version…' : 'Save new plan version'}</button>
-                    <button className="project-edit-button" type="button" onClick={() => void approveCurrentPlan()} disabled={plan.status !== 'draft' || planHasChanges || isApprovingPlan || isSavingPlan}>{isApprovingPlan ? 'Approving…' : 'Approve this version'}</button>
+                    <button className="project-edit-button" type="button" onClick={() => void approveCurrentPlan()} disabled={plan.status !== 'draft' || planHasChanges || isApprovingPlan || isSavingPlan || (isNarrationTimingMismatch(plan.estimatedDurationSeconds, project.brief.targetDurationSeconds) && acknowledgedPlanHash !== plan.contentHash)}>{isApprovingPlan ? 'Approving…' : 'Approve this version'}</button>
                   </div>
                   {planHasChanges && <p className="project-plan-estimate" role="status">Save your changes as a new plan version before approving. Approval always applies to a saved version.</p>}
                 </div>

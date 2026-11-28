@@ -53,6 +53,15 @@ export function estimateNarrationDurationSeconds(scriptText) {
   return Math.max(1, Math.round(words / 130 * 60));
 }
 
+/** Require explicit approval acknowledgement for estimates well outside target length. */
+export function isNarrationTimingMismatch(estimatedSeconds, targetSeconds) {
+  if (![30, 60, 90].includes(targetSeconds) || !Number.isFinite(estimatedSeconds) || estimatedSeconds < 0) {
+    throw new PlanSchemaError('Narration timing values are invalid.');
+  }
+  const toleranceSeconds = Math.max(10, Math.ceil(targetSeconds * 0.25));
+  return Math.abs(estimatedSeconds - targetSeconds) > toleranceSeconds;
+}
+
 /** Validate model output or user edits against a target duration. */
 export function parsePlanDraft(input, targetDurationSeconds) {
   if (![30, 60, 90].includes(targetDurationSeconds)) throw new PlanSchemaError('Target duration is unsupported.');
@@ -82,6 +91,9 @@ export function parsePlanResource(input) {
   if (Number.isNaN(Date.parse(createdAt)) || (approvedAt !== null && Number.isNaN(Date.parse(approvedAt)))) throw new PlanSchemaError('Plan timestamps must be valid date-time values.');
   if (typeof input.estimatedDurationSeconds !== 'number' || !Number.isFinite(input.estimatedDurationSeconds) || input.estimatedDurationSeconds < 1 || input.estimatedDurationSeconds > 3600) {
     throw new PlanSchemaError('estimatedDurationSeconds is invalid.');
+  }
+  if (input.estimatedDurationSeconds !== estimateNarrationDurationSeconds(input.scriptText)) {
+    throw new PlanSchemaError('estimatedDurationSeconds must match the script estimate.');
   }
   if (typeof input.contentHash !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(input.contentHash)) throw new PlanSchemaError('contentHash is invalid.');
   const modelProvider = input.modelProvider === null ? null : text(input.modelProvider, 'modelProvider', 40);

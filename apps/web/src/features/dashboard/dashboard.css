@@ -206,6 +206,8 @@
 .project-scene-order-actions button { width: 32px; height: 32px; border: 1px solid #e5e2da; border-radius: 9px; color: var(--ink-soft); background: #fff; cursor: pointer; }
 .project-scene-order-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .project-plan-editor > .project-plan-estimate, .project-scene-card > .project-plan-estimate { margin: 0; font-size: 11px; }
+.project-plan-timing-warning { display: flex; align-items: flex-start; gap: 9px; max-width: 760px; padding: 12px 14px; border: 1px solid #e9b65b; border-radius: 12px; color: #744b11; background: #fff7e8; font-size: 12px; line-height: 1.55; }
+.project-plan-timing-warning input { flex: 0 0 auto; margin-top: 2px; accent-color: #d89125; }
 .project-plan-total { margin: 6px 0; color: var(--ink); font-size: 12px; font-weight: 750; }
 .project-plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 .project-plan-actions button { min-height: 42px; }

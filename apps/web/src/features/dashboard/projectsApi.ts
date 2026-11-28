@@ -287,12 +287,13 @@ export async function approvePlan(
   projectId: string,
   planId: string,
   contentHash: string,
+  acknowledgeNarrationTimingMismatch = false,
 ): Promise<PlanResource> {
   const result = await requestProjectApi<unknown>(
     idToken,
     `/projects/${encodeURIComponent(projectId)}/plans/${encodeURIComponent(planId)}/approve`,
     'POST',
-    { contentHash },
+    { contentHash, acknowledgeNarrationTimingMismatch },
   );
   if (typeof result !== 'object' || result === null || !('plan' in result)) throw new ProjectsApiError('The plan service returned an unreadable response.');
   try { return parsePlanResource(result.plan); }

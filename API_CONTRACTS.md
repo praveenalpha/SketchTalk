@@ -478,7 +478,7 @@ Creates a narration script and ordered scene-outline draft from the specified cu
 
 **Response — `201 Created`**
 
-Returns `{ "plan": <Plan resource>, "cached": boolean, "isCurrent": boolean }`. `force: true` requests a new draft instead of returning the latest draft for the same current brief. Concurrent live generation requests for one brief return `409 plan_in_progress`. Live mode is opt-in through `PLAN_GENERATION_PROVIDER=gemini`, `GEMINI_API_KEY`, and `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true`; it caps successful calls at 5 per user per UTC day and total attempts at 20. Live prompts are limited to the brief, target duration, and optional review summary; search grounding is disabled; output is capped at 4,000 tokens and parsed against the shared scene/plan schemas. Token use and estimated cost are saved in a content-free usage event. No live provider request is made unless these server settings are explicitly enabled.
+Returns `{ "plan": <Plan resource>, "cached": boolean, "isCurrent": boolean }`. `force: true` requests a new draft instead of returning the latest draft for the same current brief. Concurrent live generation requests for one brief return `409 plan_in_progress`. Before saving, the API compares the current brief and latest plan pointer with the values captured before generation. If either changed, it saves the result as non-current history and returns `isCurrent: false`, without replacing the current pointer. Plan version counters are scoped to the brief version. Live mode is opt-in through `PLAN_GENERATION_PROVIDER=gemini`, `GEMINI_API_KEY`, and `PLAN_GENERATION_PAID_SERVICE_CONFIRMED=true`; it caps successful calls at 5 per user per UTC day and total attempts at 20. Live prompts are limited to the brief, target duration, and optional review summary; search grounding is disabled; output is capped at 4,000 tokens and parsed against the shared scene/plan schemas. Token use and estimated cost are saved in a content-free usage event. No live provider request is made unless these server settings are explicitly enabled.
 
 The plan resource includes its ID/version, source brief and optional review IDs, `draft`/`approved`/`superseded` status, narration script, server-derived duration estimate, ordered scenes, scene schema version, server-generated content hash, timestamps, and provider/model identifiers. Provider identifiers do not expose credentials.
 
@@ -531,12 +531,12 @@ Returns `{ "plan": <new Plan resource>, "isCurrent": true }` with incremented `v
 
 #### `POST /v1/projects/{projectId}/plans/{planId}/approve`
 
-Approves the exact current plan content hash. The request includes the hash shown to the user so concurrent edits cannot be approved accidentally.
+Approves the exact current plan content hash. The API recomputes the hash from the saved brief version, schema version, current visual style, script, and scenes inside the approval transaction; it rejects a plan whose stored content has drifted. If the server-estimated narration length differs from the selected video duration by more than `max(10 seconds, 25% of target)`, explicit user acknowledgement is also required.
 
 **Request**
 
 ```json
-{ "contentHash": "sha256:..." }
+{ "contentHash": "sha256:...", "acknowledgeNarrationTimingMismatch": true }
 ```
 
 **Response — `200 OK`**
@@ -688,7 +688,7 @@ Error envelope:
 | `401` | `unauthenticated` | Missing, expired, invalid, or wrong-audience Firebase token. |
 | `404` | `not_found` | Missing resource or resource not owned by caller. |
 | `409` | `plan_not_approved` | Generation requested before approval. |
-| `409` | `plan_hash_mismatch` | Approval/generation uses stale plan content. |
+| `409` | `plan_hash_mismatch` | Approval hash does not match the recomputed hash of current saved plan content. |
 | `409` | `stale_plan` | Plan edit targets an older plan revision or stale brief. |
 | `409` | `plan_in_progress` | A live plan request is already running for this brief version. |
 | `409` | `plan_reservation_lost` | The live plan generation reservation expired or changed before it could be settled. |
@@ -700,6 +700,7 @@ Error envelope:
 | `409` | `artifact_not_ready` | Delete or download requested before artifact is ready. |
 | `413` | `request_too_large` | Brief or plan exceeds configured size. |
 | `422` | `validation_failed` | Field or cross-resource validation failed. |
+| `422` | `narration_timing_acknowledgement_required` | Estimated narration length is outside the broad target tolerance; user acknowledgement is required to approve. |
 | `422` | `unsupported_option` | Voice, language, output profile, or scene type not supported. |
 | `429` | `quota_exceeded` | Per-user generation or provider budget limit reached. |
 | `429` | `review_daily_limit` | Live Gemini successful reviews plus in-flight reservations reached the per-user UTC daily cap. |

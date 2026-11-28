@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { parsePlanDraft, parsePlanResource } from '@sketchtalk/contracts/planPolicy';
+import { isNarrationTimingMismatch, parsePlanDraft, parsePlanResource } from '@sketchtalk/contracts/planPolicy';
 import { sceneSchemaVersion } from '@sketchtalk/contracts/scenePolicy';
 import type { ParsedPlanDraft, PlanResource } from '@sketchtalk/contracts/planPolicy';
 import { requireAuthenticatedUser } from '../auth/authorization.js';
@@ -20,6 +20,21 @@ function unavailable(): ApiError { return new ApiError(503, 'firestore_unavailab
 function validation(detail: string): ApiError { return new ApiError(422, 'validation_failed', 'Validation failed', detail); }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function id(prefix: 'pln' | 'use'): string { return `${prefix}_${randomBytes(12).toString('base64url')}`; }
+
+function computePlanContentHash(
+  briefVersionId: string,
+  visualStyleId: string,
+  scriptText: string,
+  scenes: ParsedPlanDraft['scenes'],
+): string {
+  return `sha256:${createHash('sha256').update(JSON.stringify([
+    briefVersionId,
+    sceneSchemaVersion,
+    visualStyleId,
+    scriptText,
+    scenes,
+  ])).digest('hex')}`;
+}
 
 function toResource(planId: string, data: Record<string, unknown>): PlanResource {
   const createdAt = data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null;
@@ -127,11 +142,13 @@ export function registerPlanRoutes(app: FastifyInstance): void {
     let duration: 30 | 60 | 90;
     let description: string;
     let reviewContext: string | undefined;
+    let expectedLatestPlanId: string | null;
     try {
       const snapshot = await projectRef.get();
       if (!snapshot.exists) throw notFound();
       projectData = snapshot.data()!;
       if (projectData.ownerUid !== user.uid || projectData.isDeleted !== false) throw notFound();
+      expectedLatestPlanId = typeof projectData.latestPlanId === 'string' ? projectData.latestPlanId : null;
       briefVersionId = projectData.currentBriefVersionId;
       if (body.briefVersionId && body.briefVersionId !== briefVersionId) throw new ApiError(409, 'stale_brief', 'Brief changed', 'Reopen the current brief before creating a plan.');
       if (typeof briefVersionId !== 'string' || !briefVersionIdPattern.test(briefVersionId)) throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The current brief could not be read.');
@@ -148,8 +165,8 @@ export function registerPlanRoutes(app: FastifyInstance): void {
         if (review.briefVersionId !== briefVersionId) throw new ApiError(409, 'stale_brief', 'Review is stale', 'Choose a review for the current brief version.');
         reviewContext = typeof review.summary === 'string' ? review.summary : undefined;
       }
-      if (!body.force && typeof projectData.latestPlanId === 'string') {
-        const cachedSnapshot = await projectRef.collection('plans').doc(projectData.latestPlanId).get();
+      if (!body.force && expectedLatestPlanId) {
+        const cachedSnapshot = await projectRef.collection('plans').doc(expectedLatestPlanId).get();
         if (cachedSnapshot.exists && cachedSnapshot.get('briefVersionId') === briefVersionId) {
           const cachedPlan = toResource(cachedSnapshot.id, cachedSnapshot.data()!);
           return reply.code(200).send({ plan: cachedPlan, cached: true, isCurrent: true });
@@ -214,12 +231,23 @@ export function registerPlanRoutes(app: FastifyInstance): void {
         const quotaSnapshot = reservation ? await transaction.get(reservation.usageRef) : null;
         if (!freshProject.exists || freshProject.get('isDeleted') !== false || freshProject.get('ownerUid') !== user.uid) throw notFound();
         const data = freshProject.data()!;
-        isCurrent = data.currentBriefVersionId === briefVersionId;
+        const counterRef = projectRef.collection('planVersionCounters').doc(briefVersionId);
+        const counterSnapshot = await transaction.get(counterRef);
+        const expectedPlanRef = expectedLatestPlanId ? projectRef.collection('plans').doc(expectedLatestPlanId) : null;
+        const expectedPlanSnapshot = expectedPlanRef ? await transaction.get(expectedPlanRef) : null;
+        isCurrent = data.currentBriefVersionId === briefVersionId
+          && (typeof data.latestPlanId === 'string' ? data.latestPlanId : null) === expectedLatestPlanId;
         if (reservation && (!requestSnapshot || requestSnapshot.get('requestId') !== reservation.requestId || requestSnapshot.get('status') !== 'running')) {
           throw new ApiError(409, 'plan_reservation_lost', 'Plan reservation changed', 'The plan request expired. Please try again.');
         }
-        const version = (typeof data.latestPlanVersion === 'number' && Number.isSafeInteger(data.latestPlanVersion) ? data.latestPlanVersion : 0) + 1;
-        const contentHash = `sha256:${createHash('sha256').update(JSON.stringify([briefVersionId, sceneSchemaVersion, data.visualStyleId, parsed.scriptText, parsed.scenes])).digest('hex')}`;
+        const counterVersion = counterSnapshot.get('lastVersion');
+        const legacyPlanVersion = expectedPlanSnapshot?.exists && expectedPlanSnapshot.get('briefVersionId') === briefVersionId
+          && typeof expectedPlanSnapshot.get('version') === 'number'
+          ? expectedPlanSnapshot.get('version') as number : 0;
+        const lastVersion = typeof counterVersion === 'number' && Number.isSafeInteger(counterVersion) && counterVersion >= 0
+          ? Math.max(counterVersion, legacyPlanVersion) : legacyPlanVersion;
+        const version = lastVersion + 1;
+        const contentHash = computePlanContentHash(briefVersionId, data.visualStyleId, parsed.scriptText, parsed.scenes);
         const oldPlanRef = typeof data.latestPlanId === 'string' ? projectRef.collection('plans').doc(data.latestPlanId) : null;
         const oldPlanSnapshot = oldPlanRef && isCurrent ? await transaction.get(oldPlanRef) : null;
         transaction.create(planRef, {
@@ -240,18 +268,16 @@ export function registerPlanRoutes(app: FastifyInstance): void {
           createdAt: FieldValue.serverTimestamp(),
           createdBy: user.uid,
         });
+        transaction.set(counterRef, { briefVersionId, lastVersion: version, updatedAt: FieldValue.serverTimestamp() });
         if (isCurrent) {
           if (oldPlanRef && oldPlanSnapshot?.exists) transaction.update(oldPlanRef, { status: 'superseded' });
           transaction.update(projectRef, {
             latestPlanId: planId,
-            latestPlanVersion: version,
             approvedPlanId: null,
             currentGenerationId: null,
             workflowStage: 'plan_ready',
             updatedAt: FieldValue.serverTimestamp(),
           });
-        } else {
-          transaction.update(projectRef, { latestPlanVersion: version });
         }
         if (reservation && quotaSnapshot?.exists) {
           const quota = quotaSnapshot.data()!;
@@ -320,18 +346,21 @@ export function registerPlanRoutes(app: FastifyInstance): void {
         const projectSnapshot = await transaction.get(projectRef);
         const oldPlanRef = projectRef.collection('plans').doc(planId);
         const oldPlanSnapshot = await transaction.get(oldPlanRef);
-        if (!projectSnapshot.exists || projectSnapshot.get('ownerUid') !== user.uid || projectSnapshot.get('isDeleted') !== false || !oldPlanSnapshot.exists || oldPlanSnapshot.get('createdBy') !== user.uid) throw notFound();
+        if (!projectSnapshot.exists || !oldPlanSnapshot.exists) throw notFound();
         const project = projectSnapshot.data()!;
         const old = oldPlanSnapshot.data()!;
+        const counterRef = projectRef.collection('planVersionCounters').doc(old.briefVersionId);
+        const counterSnapshot = await transaction.get(counterRef);
+        if (project.ownerUid !== user.uid || project.isDeleted !== false || old.createdBy !== user.uid) throw notFound();
         if (project.latestPlanId !== planId || old.briefVersionId !== project.currentBriefVersionId) throw new ApiError(409, 'stale_plan', 'Plan changed', 'Reload the current plan before saving edits.');
         if (body.expectedVersion !== old.version) throw new ApiError(409, 'stale_plan', 'Plan changed', 'This plan was updated elsewhere. Reload it and apply your edits to the current version.');
         let parsed: ParsedPlanDraft;
         try { parsed = parsePlanDraft({ scriptText: body.scriptText, scenes: body.scenes }, project.targetDurationSeconds); }
         catch (error) { throw validation(error instanceof Error ? error.message : 'The plan is invalid.'); }
-        const storedVersion = typeof project.latestPlanVersion === 'number' && Number.isSafeInteger(project.latestPlanVersion)
-          ? project.latestPlanVersion : old.version;
+        const storedVersion = typeof counterSnapshot.get('lastVersion') === 'number' && Number.isSafeInteger(counterSnapshot.get('lastVersion'))
+          ? counterSnapshot.get('lastVersion') as number : 0;
         const version = Math.max(old.version, storedVersion) + 1;
-        const contentHash = `sha256:${createHash('sha256').update(JSON.stringify([old.briefVersionId, sceneSchemaVersion, project.visualStyleId, parsed.scriptText, parsed.scenes])).digest('hex')}`;
+        const contentHash = computePlanContentHash(old.briefVersionId, project.visualStyleId, parsed.scriptText, parsed.scenes);
         transaction.update(oldPlanRef, { status: 'superseded' });
         transaction.create(newPlanRef, {
           version, briefVersionId: old.briefVersionId, reviewId: old.reviewId ?? null, status: 'draft',
@@ -340,9 +369,9 @@ export function registerPlanRoutes(app: FastifyInstance): void {
           modelProvider: null, modelId: null, promptVersion: null,
           approvedAt: null, approvedBy: null, createdAt: FieldValue.serverTimestamp(), createdBy: user.uid,
         });
+        transaction.set(counterRef, { briefVersionId: old.briefVersionId, lastVersion: version, updatedAt: FieldValue.serverTimestamp() });
         transaction.update(projectRef, {
           latestPlanId: newPlanId,
-          latestPlanVersion: version,
           approvedPlanId: null,
           currentGenerationId: null,
           workflowStage: 'plan_ready',
@@ -364,7 +393,11 @@ export function registerPlanRoutes(app: FastifyInstance): void {
     const { projectId, planId } = request.params;
     if (!projectIdPattern.test(projectId) || !planIdPattern.test(planId)) throw notFound();
     const body = request.body;
-    if (!isRecord(body) || Object.keys(body).length !== 1 || typeof body.contentHash !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(body.contentHash)) throw validation('contentHash is required.');
+    if (!isRecord(body) || Object.keys(body).some((key) => !['contentHash', 'acknowledgeNarrationTimingMismatch'].includes(key))
+      || typeof body.contentHash !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(body.contentHash)
+      || (body.acknowledgeNarrationTimingMismatch !== undefined && typeof body.acknowledgeNarrationTimingMismatch !== 'boolean')) {
+      throw validation('contentHash is required; acknowledgeNarrationTimingMismatch must be true or false when supplied.');
+    }
     const projectRef = getFirebaseAdminFirestore().collection('users').doc(user.uid).collection('projects').doc(projectId);
     const planRef = projectRef.collection('plans').doc(planId);
     try {
@@ -372,7 +405,21 @@ export function registerPlanRoutes(app: FastifyInstance): void {
         const [projectSnapshot, planSnapshot] = await Promise.all([transaction.get(projectRef), transaction.get(planRef)]);
         if (!projectSnapshot.exists || projectSnapshot.get('ownerUid') !== user.uid || projectSnapshot.get('isDeleted') !== false || !planSnapshot.exists || planSnapshot.get('createdBy') !== user.uid) throw notFound();
         if (projectSnapshot.get('latestPlanId') !== planId || projectSnapshot.get('currentBriefVersionId') !== planSnapshot.get('briefVersionId')) throw new ApiError(409, 'stale_plan', 'Plan changed', 'Only the current plan for the current brief can be approved.');
-        if (planSnapshot.get('contentHash') !== body.contentHash) throw new ApiError(409, 'plan_hash_mismatch', 'Plan changed', 'This plan changed. Reload it before approving.');
+        const project = projectSnapshot.data()!;
+        const plan = planSnapshot.data()!;
+        let validatedDraft: ParsedPlanDraft;
+        try {
+          if (plan.sceneSchemaVersion !== sceneSchemaVersion || typeof project.visualStyleId !== 'string') throw new Error('Plan version is invalid.');
+          validatedDraft = parsePlanDraft({ scriptText: plan.scriptText, scenes: plan.scenes }, project.targetDurationSeconds);
+        } catch {
+          throw new ApiError(409, 'plan_hash_mismatch', 'Plan changed', 'The saved plan no longer matches its integrity hash. Create or save a new plan version.');
+        }
+        const recomputedHash = computePlanContentHash(plan.briefVersionId, project.visualStyleId, validatedDraft.scriptText, validatedDraft.scenes);
+        if (plan.contentHash !== recomputedHash || body.contentHash !== recomputedHash) throw new ApiError(409, 'plan_hash_mismatch', 'Plan changed', 'This plan changed. Reload it before approving.');
+        if (isNarrationTimingMismatch(validatedDraft.estimatedDurationSeconds, project.targetDurationSeconds)
+          && body.acknowledgeNarrationTimingMismatch !== true) {
+          throw new ApiError(422, 'narration_timing_acknowledgement_required', 'Narration timing needs review', 'The estimated narration is far from the selected video length. Adjust the script or scenes, or explicitly acknowledge the timing difference before approval.');
+        }
         if (planSnapshot.get('status') !== 'draft') throw new ApiError(409, 'plan_not_draft', 'Plan cannot be approved', 'Only a draft plan can be approved.');
         transaction.update(planRef, { status: 'approved', approvedAt: FieldValue.serverTimestamp(), approvedBy: user.uid });
         transaction.update(projectRef, { approvedPlanId: planId, workflowStage: 'approved', updatedAt: FieldValue.serverTimestamp() });

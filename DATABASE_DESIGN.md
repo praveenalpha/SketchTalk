@@ -36,6 +36,7 @@ users/{uid}
     generations/{generationId}
     idempotencyKeys/{keyHash}
     planRequests/{briefVersionId}
+    planVersionCounters/{briefVersionId}
     usageEvents/{usageEventId}
   monthlyUsage/{yyyyMM}
   reviewDailyUsage/{yyyy-MM-dd}
@@ -103,7 +104,6 @@ Current project summary used by the dashboard and project editor. The current br
 | `workflowStage` | string enum | Yes | Dashboard projection; see state rules below. |
 | `latestReviewId` | string/null | No | Must refer to a review of `currentBriefVersionId`. |
 | `latestPlanId` | string/null | No | Latest plan draft. |
-| `latestPlanVersion` | number | Yes | Monotonic plan version counter; starts at `0` and increments for every created plan or saved revision. |
 | `approvedPlanId` | string/null | No | Set only after explicit approval of a plan content hash. |
 | `currentGenerationId` | string/null | No | Most recent generation, if any. |
 | `isDeleted` | boolean | Yes | Soft-delete marker; excluded from dashboard. |
@@ -235,6 +235,16 @@ Live-provider in-flight reservation keyed by the brief version. A transaction pr
 | `updatedAt` | Timestamp | Yes | Server timestamp. |
 | `planId` | string/null | On success | Resulting plan identifier. |
 | `safeErrorCode` | string/null | On failure | Application-controlled failure code. |
+
+### `projects/{projectId}/planVersionCounters/{briefVersionId}`
+
+Per-brief-version monotonically increasing counter. It prevents old in-flight generation results from shifting the visible version sequence for a newer brief. The counter is read and incremented transactionally with every saved plan, including stale historical results.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `briefVersionId` | string | Yes | Brief version whose plan sequence is counted. |
+| `lastVersion` | number | Yes | Last allocated plan version for this brief. |
+| `updatedAt` | Timestamp | Yes | Server timestamp. |
 
 Suggested scene map:
 

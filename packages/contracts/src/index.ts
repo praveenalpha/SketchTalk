@@ -41,6 +41,7 @@ export {
 } from '../scenePolicy.js';
 export {
   estimateNarrationDurationSeconds,
+  isNarrationTimingMismatch,
   parsePlanDraft,
   parsePlanResource,
   PlanSchemaError,
