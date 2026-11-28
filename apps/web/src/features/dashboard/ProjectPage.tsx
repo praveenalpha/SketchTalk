@@ -38,6 +38,11 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   useEffect(() => {
     document.title = 'Project — SketchTalk';
     const controller = new AbortController();
+    setIsLoading(true);
+    setError(null);
+    setProject(null);
+    setIsEditing(false);
+    setSaveMessage(null);
     void load(controller.signal)
       .then(setProject)
       .catch((cause: unknown) => {
@@ -121,7 +126,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <>
             <p className="dashboard-eyebrow"><span aria-hidden="true">✦</span> YOUR PROJECT</p>
             <div className="project-page-title-row">
-              <div><h1>{project.title}</h1><p>Saved idea · {projectDurationOptions.find((option) => option.seconds === project.brief.targetDurationSeconds)?.label}</p></div>
+              <div><h1>{project.title}</h1><p>Saved draft · version {project.brief.revision} · {projectDurationOptions.find((option) => option.seconds === project.brief.targetDurationSeconds)?.label}</p></div>
               <span className={`dashboard-project-status status-${project.workflowStage}`}><span aria-hidden="true" />{workflowLabel[project.workflowStage]}</span>
             </div>
             <section className="project-brief-panel" aria-labelledby="project-brief-title">

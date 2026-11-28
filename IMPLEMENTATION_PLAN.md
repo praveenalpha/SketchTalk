@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 9.2 completes the description form with title, description, duration, and English voice choice. Step 9.1 QA passed with one duplicate duration check; the client now validates against the shared allowlist, pending rerun of QA checks. Browser UI verification for Steps 8.2–8.3 remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
+**Current focus:** Steps 9.1–9.4 are implemented; Step 9.4 restores the current saved brief from the project API on reopen/refresh. Browser UI verification for Steps 8.2–8.3 and the 9.2–9.4 forms remains open because local browser use is disabled in Work settings. Physical media cleanup remains deferred.
 
 ## MVP feature map
 
@@ -134,8 +134,14 @@ Each step is intended to be small enough to understand and review in one sitting
 **Step 9.2 implementation status:** Form and shared duration-client validation are implemented and QA signed off.
 - [x] **9.3 Save immutable brief versions.** Save only on explicit save or stage transition; do not create a database version per keystroke.
 
-**Step 9.3 behavior and implementation:** The project detail page allows explicit edits to description, duration, and narration voice. `PUT /v1/projects/{projectId}/brief` validates the complete brief/settings replacement and, in one Firestore transaction, appends an immutable revision and moves the current pointer. The project returns to draft and clears stale review, plan, approval, and current-generation pointers. Earlier snapshots remain intact. QA/typecheck/build and browser verification are pending.
-- [ ] **9.4 Restore saved drafts.** Reopen a project with its current brief and settings after navigation/refresh.
+**Step 9.3 QA sign-off (November 29, 2026):** Pass for API and build checks. Typecheck/build passed; emulator checks verified revision 2 creation and pointer advancement, revision 1 immutability, current brief visibility through detail, reset to draft with stale pointers cleared, 10,000-code-point acceptance, invalid-body rejection, and missing-project 404. Temporary emulator data was removed. Browser interaction remains unverified because local browser use is disabled; bundle warning is about 802 kB.
+
+**Step 9.3 behavior and implementation:** The project detail page allows explicit edits to description, duration, and narration voice. `PUT /v1/projects/{projectId}/brief` validates the complete brief/settings replacement and, in one Firestore transaction, appends an immutable revision and moves the current pointer. The project returns to draft and clears stale review, plan, approval, and current-generation pointers. Earlier snapshots remain intact. QA signed off API/build behavior; browser verification is pending.
+- [x] **9.4 Restore saved drafts.** Reopen a project with its current brief and settings after navigation/refresh.
+
+**Step 9.4 behavior and implementation:** Opening a project fetches its `ProjectResource` from the authenticated detail endpoint, which resolves the current brief pointer. The detail page displays the saved description and settings, and opening Edit Brief seeds the form from that same current version. The visible revision number confirms which saved version was restored. Changing project IDs resets stale page state before loading the next resource. No unsaved keystrokes are persisted; only explicit saves create versions.
+
+**Step 9.4 QA status:** Implementation is present and the detail API's current-pointer behavior was verified in Step 9.3 QA. Browser navigation/refresh interaction remains open due browser controls being unavailable.
 - [ ] **10.1 Define review result schema.** Validate categories, severity, messages, and user disposition; label findings as advisory.
 - [ ] **10.2 Add a local mock reviewer.** Produce deterministic review responses for manual UI development without paid provider calls.
 - [ ] **10.3 Add review API operation.** Tie the review to the exact brief version and return cached results unless a fresh review is requested.

@@ -129,12 +129,12 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 4. Confirm the checked-out branch and latest commit. Until local commits are pushed, the remote will not include the rename, soft-delete, dashboard list, or dashboard action features.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. QA Step 9.3 API validation, immutable revision/pointer updates, stale-pointer clearing, and explicit-save UI behavior; rerun typecheck/build and browser checks when available. Step 9.1 duration policy centralization also needs its QA rerun. Browser verification for Steps 8.2–8.3 and the Step 9.2 selector remains open.
+6. Step 9.3 passed API/build QA. Step 9.4 saved-draft restoration is implemented; its browser navigation/refresh check remains open. Step 9.1 shared-duration recheck and browser verification for Steps 8.2–8.3 and the Step 9.2–9.4 UI remain open.
 
 ## 8. Immediate next actions
 
-1. QA Step 9.3: validate API request boundaries and transaction behavior, ensure prior snapshots are unchanged, and verify stale workflow pointers clear after explicit save.
-2. Run typecheck/build and verify explicit-save editing in a browser when browser control is available.
-3. Rerun the Step 9.1 shared-duration client check and complete open browser checks for Steps 8.2–8.3 and the Step 9.2 voice selector.
+1. Verify Step 9.4 project reopen/refresh and saved-version restoration in a browser when browser control is available.
+2. Rerun the Step 9.1 shared-duration client check and complete open browser checks for Steps 8.2–8.3 and Steps 9.2–9.4.
+3. Continue to Step 10.1: define the advisory review result schema, categories, severity, message limits, and disposition values.
 4. Push all local commits when GitHub access is available.
 
