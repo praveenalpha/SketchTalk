@@ -1,6 +1,29 @@
-/** Supported MVP render durations. */
-export const projectDurationSeconds = [30, 60, 90] as const;
-export type ProjectDurationSeconds = (typeof projectDurationSeconds)[number];
+export {
+  briefLimits,
+  countTrimmedCodePoints,
+  defaultProjectSettings,
+  projectDurationOptions,
+  projectDurationSeconds,
+  projectLanguageOptions,
+  projectLanguages,
+  projectVisualStyleIds,
+  projectVisualStyleOptions,
+  projectVoiceIds,
+  projectVoiceOptions,
+} from '../briefPolicy.js';
+export type {
+  ProjectDurationSeconds,
+  ProjectLanguage,
+  ProjectVisualStyleId,
+  ProjectVoiceId,
+} from '../briefPolicy.js';
+
+import type {
+  ProjectDurationSeconds,
+  ProjectLanguage,
+  ProjectVisualStyleId,
+  ProjectVoiceId,
+} from '../briefPolicy.js';
 
 /** Dashboard/editor workflow projection. `deleted` is never returned in project lists. */
 export const projectWorkflowStages = [
@@ -25,9 +48,9 @@ export interface ProjectBrief {
   revision: number;
   description: string;
   targetDurationSeconds: ProjectDurationSeconds;
-  language: 'en';
-  voiceId: string;
-  visualStyleId: string;
+  language: ProjectLanguage;
+  voiceId: ProjectVoiceId;
+  visualStyleId: ProjectVisualStyleId;
 }
 
 /** Fields returned in dashboard project lists. */
@@ -54,9 +77,9 @@ export interface CreateProjectRequest {
   title?: string;
   description: string;
   targetDurationSeconds: ProjectDurationSeconds;
-  language?: 'en';
-  voiceId?: string;
-  visualStyleId?: string;
+  language?: ProjectLanguage;
+  voiceId?: ProjectVoiceId;
+  visualStyleId?: ProjectVisualStyleId;
 }
 
 /** Response body for GET /v1/projects. */

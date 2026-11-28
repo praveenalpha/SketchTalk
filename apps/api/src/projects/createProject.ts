@@ -1,16 +1,28 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { FieldValue } from 'firebase-admin/firestore';
+import {
+  briefLimits,
+  countTrimmedCodePoints,
+  defaultProjectSettings,
+  projectDurationSeconds,
+  projectLanguages,
+  projectVisualStyleIds,
+  projectVoiceIds,
+  type ProjectDurationSeconds,
+  type ProjectLanguage,
+  type ProjectVisualStyleId,
+  type ProjectVoiceId,
+} from '@sketchtalk/contracts/briefPolicy';
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
 import { validationError, validateProjectTitle } from './projectValidation.js';
 
-const MAX_DESCRIPTION_CHARACTERS = 10_000;
-const supportedDurations = new Set([30, 60, 90]);
-const supportedLanguages = new Set(['en']);
-const supportedVoiceIds = new Set(['en-IN-Neural2-A', 'en-US-Neural2-A']);
-const supportedVisualStyleIds = new Set(['diagram-v1']);
+const supportedDurations = new Set<number>(projectDurationSeconds);
+const supportedLanguages = new Set<string>(projectLanguages);
+const supportedVoiceIds = new Set<string>(projectVoiceIds);
+const supportedVisualStyleIds = new Set<string>(projectVisualStyleIds);
 const allowedRequestFields = new Set([
   'title',
   'description',
@@ -23,10 +35,10 @@ const allowedRequestFields = new Set([
 type NormalizedCreateProject = {
   title: string;
   description: string;
-  targetDurationSeconds: 30 | 60 | 90;
-  language: 'en';
-  voiceId: string;
-  visualStyleId: string;
+  targetDurationSeconds: ProjectDurationSeconds;
+  language: ProjectLanguage;
+  voiceId: ProjectVoiceId;
+  visualStyleId: ProjectVisualStyleId;
 };
 
 function unsupportedOption(field: string): ApiError {
@@ -45,8 +57,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function suggestTitle(description: string): string {
   const titleSource = description.replace(/[\u0000-\u001F\u007F-\u009F]/gu, ' ');
   const firstSentence = titleSource.split(/(?<=[.!?])\s+/u, 1)[0] ?? titleSource;
-  const concise = firstSentence.split(/\s+/u).slice(0, 10).join(' ');
-  return Array.from(concise).slice(0, 80).join('');
+  const concise = firstSentence.split(/\s+/u).slice(0, briefLimits.suggestedTitleWords).join(' ');
+  return Array.from(concise).slice(0, briefLimits.suggestedTitleCodePoints).join('');
 }
 
 function normalizeCreateProject(input: unknown): NormalizedCreateProject {
@@ -61,9 +73,12 @@ function normalizeCreateProject(input: unknown): NormalizedCreateProject {
     throw validationError('Description is required and must be text.');
   }
   const description = input.description.trim();
-  if (!description) throw validationError('Description must not be empty.');
-  if (Array.from(description).length > MAX_DESCRIPTION_CHARACTERS) {
-    throw validationError(`Description must be at most ${MAX_DESCRIPTION_CHARACTERS} characters.`);
+  const descriptionCodePoints = countTrimmedCodePoints(description);
+  if (descriptionCodePoints < briefLimits.descriptionMinCodePoints) {
+    throw validationError('Description must not be empty.');
+  }
+  if (descriptionCodePoints > briefLimits.descriptionCodePoints) {
+    throw validationError(`Description must be at most ${briefLimits.descriptionCodePoints} characters.`);
   }
 
   if (typeof input.targetDurationSeconds !== 'number' || !supportedDurations.has(input.targetDurationSeconds)) {
@@ -77,17 +92,17 @@ function normalizeCreateProject(input: unknown): NormalizedCreateProject {
     title = validateProjectTitle(input.title);
   }
 
-  const language = input.language === undefined ? 'en' : input.language;
+  const language = input.language === undefined ? defaultProjectSettings.language : input.language;
   if (typeof language !== 'string' || !supportedLanguages.has(language)) {
     throw unsupportedOption('language');
   }
 
-  const voiceId = input.voiceId === undefined ? 'en-IN-Neural2-A' : input.voiceId;
+  const voiceId = input.voiceId === undefined ? defaultProjectSettings.voiceId : input.voiceId;
   if (typeof voiceId !== 'string' || !supportedVoiceIds.has(voiceId)) {
     throw unsupportedOption('voice');
   }
 
-  const visualStyleId = input.visualStyleId === undefined ? 'diagram-v1' : input.visualStyleId;
+  const visualStyleId = input.visualStyleId === undefined ? defaultProjectSettings.visualStyleId : input.visualStyleId;
   if (typeof visualStyleId !== 'string' || !supportedVisualStyleIds.has(visualStyleId)) {
     throw unsupportedOption('visual style');
   }
@@ -95,10 +110,10 @@ function normalizeCreateProject(input: unknown): NormalizedCreateProject {
   return {
     title,
     description,
-    targetDurationSeconds: input.targetDurationSeconds as NormalizedCreateProject['targetDurationSeconds'],
-    language: 'en',
-    voiceId,
-    visualStyleId,
+    targetDurationSeconds: input.targetDurationSeconds as ProjectDurationSeconds,
+    language: language as ProjectLanguage,
+    voiceId: voiceId as ProjectVoiceId,
+    visualStyleId: visualStyleId as ProjectVisualStyleId,
   };
 }
 

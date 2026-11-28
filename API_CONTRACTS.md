@@ -612,19 +612,19 @@ Returns `404` if the resource is not owned by the caller; `409 artifact_not_read
 
 ## 6. Common validation rules
 
-- `description`: required on project create and brief replacement; maximum 10,000 Unicode code points; trim surrounding whitespace and reject empty text.
-- `targetDurationSeconds`: integer enum `30`, `60`, `90` only.
-- `language`: `en` only for MVP.
-- `voiceId` and `visualStyleId`: must match server-side allowlists; unknown values return `422 unsupported_option`.
+- `description`: required on project create and brief replacement; maximum 10,000 Unicode code points after trimming; reject empty text.
 - `title`: maximum 120 Unicode code points after trimming; no control characters. If omitted on project create, derive it from the description and sanitize control characters.
-- MVP voice allowlist: `en-IN-Neural2-A` and `en-US-Neural2-A` (provisional pending TTS feasibility); default `en-IN-Neural2-A`.
-- MVP visual style allowlist: `diagram-v1`; this is the default.
+- `targetDurationSeconds`: integer enum `30`, `60`, `90` only; the project-create API requires a value.
+- `language`: `en` only for MVP; default `en`.
+- `voiceId` and `visualStyleId`: must match server-side allowlists; unknown values return `422 unsupported_option`.
+- MVP voice allowlist: `en-IN-Neural2-A` (Indian English) and `en-US-Neural2-A` (US English), provisional pending TTS feasibility; default `en-IN-Neural2-A`.
+- MVP visual style allowlist: `diagram-v1` (animated diagrams); this is the default.
 - Scene count: proposed maximum 12. Scene IDs unique within plan; order contiguous; duration positive and bounded; sum must be close to target duration.
 - Visual payload: schema version and discriminated `type` must be allowlisted. Enforce payload size, node/item count, string length, and safe numeric ranges.
 - `contentHash`: computed by server from canonicalized plan content/settings; server ignores a client-computed hash except when checking approval/version staleness.
 - Do not silently truncate user text, narration, scenes, or captions.
 
-Limits are configurable and should be tuned after the renderer and voice provider are selected.
+These MVP limits, option labels, and default settings are defined in [`packages/contracts/briefPolicy.js`](./packages/contracts/briefPolicy.js) and consumed by the web client and API. Rendering and provider-specific limits can be revisited after the renderer and voice provider feasibility steps.
 
 ## 7. Errors
 

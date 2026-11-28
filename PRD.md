@@ -87,7 +87,9 @@ The MVP is intentionally broad in audience but narrow in production format: a sh
 - User can choose 30, 60, or 90 seconds as the target duration.
 - MVP uses one default animated-diagram visual style.
 - MVP supports English narration, with a small selection of English voice variants such as Indian English and American English, subject to the selected provider's availability and price.
-- The interface communicates text length limits and any relevant generation constraints.
+- Project titles are limited to 120 Unicode code points after trimming. Descriptions are limited to 10,000 Unicode code points after trimming.
+- MVP supports 30-, 60-, and 90-second targets; the new-project form starts at 60 seconds.
+- The interface communicates text length limits and any relevant generation constraints using the same Unicode code-point counting behavior as the API.
 
 ### 8.3 AI review
 

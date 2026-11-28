@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ProjectResource } from '@sketchtalk/contracts';
+import { projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
 import { getProject, ProjectsApiError } from './projectsApi';
 import './dashboard.css';
-
-const durationLabel: Record<ProjectResource['brief']['targetDurationSeconds'], string> = {
-  30: '30 seconds',
-  60: '60 seconds',
-  90: '90 seconds',
-};
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
   draft: 'Draft',
@@ -21,11 +16,6 @@ const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
   ready: 'Ready',
   failed: 'Needs attention',
   deleted: 'Deleted',
-};
-
-const voiceLabel: Record<string, string> = {
-  'en-IN-Neural2-A': 'Indian English',
-  'en-US-Neural2-A': 'US English',
 };
 
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -87,16 +77,16 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <>
             <p className="dashboard-eyebrow"><span aria-hidden="true">✦</span> YOUR PROJECT</p>
             <div className="project-page-title-row">
-              <div><h1>{project.title}</h1><p>Saved idea · {durationLabel[project.brief.targetDurationSeconds]}</p></div>
+              <div><h1>{project.title}</h1><p>Saved idea · {projectDurationOptions.find((option) => option.seconds === project.brief.targetDurationSeconds)?.label}</p></div>
               <span className={`dashboard-project-status status-${project.workflowStage}`}><span aria-hidden="true" />{workflowLabel[project.workflowStage]}</span>
             </div>
             <section className="project-brief-panel" aria-labelledby="project-brief-title">
               <div><span className="dashboard-coming-soon">YOUR DESCRIPTION</span><h2 id="project-brief-title">The idea behind this video</h2></div>
               <p className="project-brief-description">{project.brief.description}</p>
               <dl className="project-brief-settings">
-                <div><dt>Length</dt><dd>{durationLabel[project.brief.targetDurationSeconds]}</dd></div>
+                <div><dt>Length</dt><dd>{projectDurationOptions.find((option) => option.seconds === project.brief.targetDurationSeconds)?.label}</dd></div>
                 <div><dt>Language</dt><dd>English</dd></div>
-                <div><dt>Voice</dt><dd>{voiceLabel[project.brief.voiceId] ?? 'English'}</dd></div>
+                <div><dt>Voice</dt><dd>{projectVoiceOptions.find((option) => option.id === project.brief.voiceId)?.label ?? 'English'}</dd></div>
               </dl>
             </section>
             <p className="project-next-step"><span aria-hidden="true">✧</span> Review suggestions and scene planning will be available in the next creation steps.</p>

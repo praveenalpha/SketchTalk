@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project creation, listing, detail retrieval, rename, soft-delete, and dashboard project listing are implemented; dashboard actions are in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, API authorization helpers, shared project types, project CRUD, and dashboard project listing/actions are implemented; brief policy is in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 8.3 connects create, open, rename, and delete actions to existing project APIs. Step 8.2 passed build/typecheck and API-client checks; browser UI verification remains pending because local browser control is disabled in Work settings. The API now includes exact-origin CORS preflight handling so browser requests can reach these protected routes. Steps 6.2–6.4 and 7.1–7.6 have been accepted. Physical media cleanup remains deferred.
+**Current focus:** Step 9.1 defines and centralizes brief limits, allowed options, labels, and defaults for both the web client and API. Steps 8.2 and 8.3 have passed API/client QA; browser UI verification remains open because local browser control is disabled in Work settings. The Unicode code-point limit fix has been verified. Physical media cleanup remains deferred.
 
 ## MVP feature map
 
@@ -114,11 +114,15 @@ Each step is intended to be small enough to understand and review in one sitting
 
 **Step 8.3 behavior and acceptance:** Provide a minimal create form (description and 30/60/90-second duration, with optional title) using `POST /v1/projects`; open an authenticated project detail view using `GET /v1/projects/{projectId}`; rename inline using `PATCH /v1/projects/{projectId}`; and require an explicit confirmation before soft-deleting through `DELETE /v1/projects/{projectId}`. Match the API's trimmed Unicode code-point limits in the UI (title 120, description 10,000). Update the dashboard after successful actions and show actionable errors without exposing provider details. Full brief editing/review remains in Phase 3.
 
-**Step 8.3 implementation status:** Dashboard actions and the code-point boundary fix are implemented locally; awaiting typecheck/build and emulator/browser QA. Exact-origin CORS handling allows local web requests and requires an explicit production `WEB_ORIGINS` value. The project detail page displays the current saved description and generation settings; it does not yet edit the brief.
+**Step 8.3 QA report (November 29, 2026):** API and client-helper checks passed: typecheck/build, local-emulator create → open → rename → reopen → delete flow, list exclusion and 404 after delete, configured-origin CORS preflight and rejection of an unconfigured origin, and authenticated POST/GET/PATCH/DELETE client requests. The follow-up code-point fix passed title 120/121 and description 10,000/10,001 boundaries, including emoji; typecheck/build/diff checks passed. Browser interaction and visual checks remain open because local browser use is disabled in Work settings. The >500 KB web bundle warning remains.
 
 ### Phase 3 — Brief and advisory review
 
 - [ ] **9.1 Define brief limits and settings allowlists.** Set description length, supported durations, English voice IDs, and default visual style.
+
+**Step 9.1 behavior and acceptance:** Maintain one shared policy module at `packages/contracts/briefPolicy.js` with matching TypeScript declarations. It defines title 1–120 and description 1–10,000 trimmed Unicode code-point bounds, suggested-title limits (10 words/80 code points), durations (30/60/90), language (`en`), voices (`en-IN-Neural2-A`, `en-US-Neural2-A`), visual style (`diagram-v1`), option labels, and defaults (60 seconds in the form; `en`, Indian-English voice, and `diagram-v1` in the API). The API validates and reads records against these allowlists; the UI uses the same options/limits/counting helper; contracts use the derived literal types. The create API continues to require a duration. Voice availability remains provisional pending TTS feasibility.
+
+**Step 9.1 implementation status:** Shared runtime policy, TypeScript declarations, web/API consumption, and product/API/database documentation are implemented locally; awaiting typecheck/build and API validation review.
 - [ ] **9.2 Build the description form.** Add title, text input, duration choices, and voice selection using the approved Stitch flow.
 - [ ] **9.3 Save immutable brief versions.** Save only on explicit save or stage transition; do not create a database version per keystroke.
 - [ ] **9.4 Restore saved drafts.** Reopen a project with its current brief and settings after navigation/refresh.

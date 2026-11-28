@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { ProjectDurationSeconds, ProjectSummary } from '@sketchtalk/contracts';
+import type { ProjectSummary } from '@sketchtalk/contracts';
+import {
+  briefLimits,
+  countTrimmedCodePoints,
+  defaultProjectSettings,
+  projectDurationOptions,
+  type ProjectDurationSeconds,
+} from '@sketchtalk/contracts/briefPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
 import { creatorTypes, type CreatorType } from '../auth/userProfile';
@@ -37,10 +44,6 @@ function formatUpdatedAt(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
 }
 
-function codePointCount(value: string): number {
-  return Array.from(value.trim()).length;
-}
-
 export function DashboardPage() {
   const { user, creatorType, isLoading, profileError, retryProfile, saveCreatorType, signOut } = useAuth();
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -57,7 +60,7 @@ export function DashboardPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createDescription, setCreateDescription] = useState('');
-  const [createDuration, setCreateDuration] = useState<ProjectDurationSeconds>(60);
+  const [createDuration, setCreateDuration] = useState<ProjectDurationSeconds>(defaultProjectSettings.targetDurationSeconds);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
@@ -171,7 +174,7 @@ export function DashboardPage() {
       setIsCreateOpen(false);
       setCreateTitle('');
       setCreateDescription('');
-      setCreateDuration(60);
+      setCreateDuration(defaultProjectSettings.targetDurationSeconds);
       setProjectActionMessage('Your project was created.');
     } catch (error: unknown) {
       setProjectActionError(error instanceof ProjectsApiError
@@ -383,9 +386,9 @@ export function DashboardPage() {
                     <form className="dashboard-inline-rename" onSubmit={(event) => void handleRenameProject(event, project.id)}>
                       <label className="visually-hidden" htmlFor={`rename-${project.id}`}>Project title</label>
                       <input id={`rename-${project.id}`} value={renameTitle} onChange={(event) => setRenameTitle(event.target.value)} required autoFocus aria-describedby={`rename-count-${project.id}`} />
-                      <button type="submit" disabled={isRenamingProject || !renameTitle.trim() || codePointCount(renameTitle) > 120}>{isRenamingProject ? 'Saving…' : 'Save'}</button>
+                      <button type="submit" disabled={isRenamingProject || countTrimmedCodePoints(renameTitle) < briefLimits.titleMinCodePoints || countTrimmedCodePoints(renameTitle) > briefLimits.titleCodePoints}>{isRenamingProject ? 'Saving…' : 'Save'}</button>
                       <button type="button" onClick={() => setEditingProjectId(null)} disabled={isRenamingProject}>Cancel</button>
-                      <span className={`dashboard-field-count${codePointCount(renameTitle) > 120 ? ' is-over-limit' : ''}`} id={`rename-count-${project.id}`}>{codePointCount(renameTitle)}/120 characters</span>
+                      <span className={`dashboard-field-count${countTrimmedCodePoints(renameTitle) > briefLimits.titleCodePoints ? ' is-over-limit' : ''}`} id={`rename-count-${project.id}`}>{countTrimmedCodePoints(renameTitle)}/{briefLimits.titleCodePoints} characters</span>
                     </form>
                   ) : <h3>{project.title}</h3>}
                   <p>Updated {formatUpdatedAt(project.updatedAt)}</p>
@@ -435,20 +438,18 @@ export function DashboardPage() {
             <form onSubmit={(event) => void handleCreateProject(event)}>
               <label htmlFor="new-project-title">Project name <span>(optional)</span></label>
               <input id="new-project-title" value={createTitle} onChange={(event) => setCreateTitle(event.target.value)} placeholder="e.g. How rainbows form" autoFocus aria-describedby="new-project-title-count" />
-              <span className={`dashboard-field-count${codePointCount(createTitle) > 120 ? ' is-over-limit' : ''}`} id="new-project-title-count">{codePointCount(createTitle)}/120 characters</span>
+              <span className={`dashboard-field-count${countTrimmedCodePoints(createTitle) > briefLimits.titleCodePoints ? ' is-over-limit' : ''}`} id="new-project-title-count">{countTrimmedCodePoints(createTitle)}/{briefLimits.titleCodePoints} characters</span>
               <label htmlFor="new-project-description">Describe your idea</label>
               <textarea id="new-project-description" value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} minLength={1} required rows={6} placeholder="What would you like your video to explain or tell?" aria-describedby="new-project-description-count" />
-              <span className={`dashboard-field-count${codePointCount(createDescription) > 10000 ? ' is-over-limit' : ''}`} id="new-project-description-count">{codePointCount(createDescription)}/10,000 characters</span>
+              <span className={`dashboard-field-count${countTrimmedCodePoints(createDescription) > briefLimits.descriptionCodePoints ? ' is-over-limit' : ''}`} id="new-project-description-count">{countTrimmedCodePoints(createDescription)}/{briefLimits.descriptionCodePoints.toLocaleString()} characters</span>
               <label htmlFor="new-project-duration">Video length</label>
               <select id="new-project-duration" value={createDuration} onChange={(event) => setCreateDuration(Number(event.target.value) as ProjectDurationSeconds)}>
-                <option value={30}>30 seconds</option>
-                <option value={60}>60 seconds</option>
-                <option value={90}>90 seconds</option>
+                {projectDurationOptions.map((option) => <option key={option.seconds} value={option.seconds}>{option.label}</option>)}
               </select>
               {projectActionError && <p className="dashboard-alert" role="alert">{projectActionError}</p>}
               <div className="dashboard-create-actions">
                 <button className="dashboard-signout" type="button" onClick={() => setIsCreateOpen(false)} disabled={isCreatingProject}>Cancel</button>
-                <button className="dashboard-primary-action" type="submit" disabled={isCreatingProject || !createDescription.trim() || codePointCount(createTitle) > 120 || codePointCount(createDescription) > 10000}>
+                <button className="dashboard-primary-action" type="submit" disabled={isCreatingProject || countTrimmedCodePoints(createDescription) < briefLimits.descriptionMinCodePoints || countTrimmedCodePoints(createTitle) > briefLimits.titleCodePoints || countTrimmedCodePoints(createDescription) > briefLimits.descriptionCodePoints}>
                   {isCreatingProject ? 'Saving project…' : 'Create project'}
                 </button>
               </div>

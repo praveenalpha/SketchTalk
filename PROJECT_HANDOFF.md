@@ -100,14 +100,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 7.4 (load project): QA passed and accepted by the user; ownership, current brief selection, not-found behavior, and safe resource shape were verified.
 - Steps 7.5 and 7.6 (rename and soft-delete): QA passed November 29, 2026. Typecheck/build and emulator endpoint checks passed for validation, owner scope, unchanged brief history, atomic soft-delete, generic 404 behavior, list/detail/rename exclusion, and child-record retention. Emulator accounts and records were removed. Soft-delete does not purge media or child records.
 - Step 8.2 (dashboard project list): partial QA pass. Typecheck/build and API client checks passed; browser verification of the visible states remains open because local browser control is disabled in Work settings.
-- Step 8.3 (dashboard actions): API/client QA passed; browser QA remains open because local browser use is disabled in Work settings. Dashboard supports create/open/rename/delete through existing authenticated project APIs, with confirmation and feedback states. A follow-up fixed UI limits to count trimmed Unicode code points like the API (title 120, description 10,000), rather than HTML UTF-16 `maxLength`. Project open displays the saved brief and settings; full brief editing remains a later step. The API handles CORS preflight from exact origins in `WEB_ORIGINS`; local origins are in `.env.api.example`, and production must set its web origin explicitly.
-- Project creation, listing, detail retrieval, rename, and soft-delete (Steps 7.2–7.6): accepted by the user. Dashboard project listing and actions are implemented locally; later brief/review/video workflows remain planned.
+- Step 8.3 (dashboard actions): API/client QA passed; browser QA remains open because local browser use is disabled in Work settings. The create/open/rename/delete flow, CORS, and client methods passed emulator/helper checks. The title/description code-point fix passed emoji boundaries and typecheck/build. Project open displays saved brief/settings; full editing remains later. The API uses exact-origin CORS via `WEB_ORIGINS`.
+- Step 9.1 (brief policy): implemented locally; review shared policy definitions at `packages/contracts/briefPolicy.js` and their web/API consumers. It centralizes limits, defaults, duration/language/voice/style allowlists, labels, and Unicode counting. Awaiting typecheck/build and policy validation QA.
+- Project creation, listing, detail retrieval, rename, and soft-delete (Steps 7.2–7.6): accepted by the user. Dashboard project listing/actions are implemented locally; brief policy is centralized, while editing, review, and video workflows remain planned.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename, soft-delete, dashboard project-list, dashboard action, and Unicode code-point limit fix commits and is five commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
+The latest observed `origin/main` is `5180698` (`feat(api): load owner-scoped project details`). Local `main` contains the rename, soft-delete, dashboard project-list, dashboard action, input-limit fix, and shared brief-policy commits and is six commits ahead of the remote. The most recent push attempt could not resolve `github.com` in this environment.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -116,7 +117,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the Step 7.5, 7.6, 8.2, 8.3, and input-limit fix commits after GitHub access is available. Do not reset or force-push.
+Verify the remote branch contains the Step 7.5, 7.6, 8.2, 8.3, input-limit fix, and Step 9.1 commits after GitHub access is available. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -127,12 +128,12 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 4. Confirm the checked-out branch and latest commit. Until local commits are pushed, the remote will not include the rename, soft-delete, dashboard list, or dashboard action features.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
-6. QA Step 8.3 actions and complete the still-pending browser UI verification for Step 8.2 before continuing one numbered feature at a time.
+6. QA Step 9.1 shared policy behavior and complete the still-pending browser UI verification for Steps 8.2–8.3 when browser control is available.
 
 ## 8. Immediate next actions
 
-1. QA Step 8.3 create/open/rename/delete actions against the local Firebase emulators, including owner scoping and error behavior.
-2. Complete Step 8.2 browser checks for empty, populated, loading, retry, and load-more states when browser control is available.
-3. Push the Step 7.5, 7.6, 8.2, 8.3, and input-limit fix commits after GitHub access is available.
-4. Continue to Step 9.1, finalizing brief validation boundaries, after QA sign-off.
+1. QA Step 9.1 allowlists, defaults, code-point limits, and cross-layer consistency with typecheck/build and emulator validation.
+2. Complete browser checks for Steps 8.2–8.3 when browser control is available.
+3. Push all six local commits after GitHub access is available.
+4. After Step 9.1 sign-off, proceed to Step 9.2, the full description/settings form.
 

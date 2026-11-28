@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { FieldPath, Timestamp } from 'firebase-admin/firestore';
 import type { FastifyInstance } from 'fastify';
+import { projectDurationSeconds, type ProjectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
 import { requireAuthenticatedUser, requireResourceOwner } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
@@ -18,7 +19,7 @@ const validStages = new Set([
   'ready',
   'failed',
 ]);
-const validDurations = new Set([30, 60, 90]);
+const validDurations = new Set<number>(projectDurationSeconds);
 
 type ProjectCursor = {
   v: 1;
@@ -104,7 +105,7 @@ function mapProjectSummary(document: FirebaseFirestore.QueryDocumentSnapshot): {
   id: string;
   title: string;
   workflowStage: string;
-  targetDurationSeconds: 30 | 60 | 90;
+  targetDurationSeconds: ProjectDurationSeconds;
   updatedAt: string;
 } {
   const data = document.data();
@@ -128,7 +129,7 @@ function mapProjectSummary(document: FirebaseFirestore.QueryDocumentSnapshot): {
     id: document.id,
     title: data.title,
     workflowStage: data.workflowStage,
-    targetDurationSeconds: data.targetDurationSeconds as 30 | 60 | 90,
+    targetDurationSeconds: data.targetDurationSeconds as ProjectDurationSeconds,
     updatedAt: data.updatedAt.toDate().toISOString(),
   };
 }

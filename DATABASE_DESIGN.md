@@ -89,7 +89,7 @@ Current project summary used by the dashboard and project editor. The current br
 | --- | --- | --- | --- |
 | `schemaVersion` | number | Yes | Starts at `1`. |
 | `ownerUid` | string | Yes | Must equal the `{uid}` path segment; immutable. |
-| `title` | string | Yes | User-entered or model-suggested; bounded length. |
+| `title` | string | Yes | User-entered or model-suggested; at most 120 Unicode code points after trimming. |
 | `currentBriefVersionId` | string | Yes | Points to the current brief snapshot. |
 | `currentBriefRevision` | number | Yes | Monotonically increases when saved brief/settings change. |
 | `targetDurationSeconds` | number enum | Yes | `30`, `60`, or `90`. |
@@ -121,8 +121,8 @@ Immutable snapshot of a saved brief and generation settings. A new snapshot is c
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `revision` | number | Yes | Increases for each saved brief version. |
-| `description` | string | Yes | Typed or pasted user description, bounded (proposed max 10,000 characters). |
-| `title` | string | Yes | Title associated with this revision. |
+| `description` | string | Yes | Typed or pasted user description; 1–10,000 Unicode code points after trimming. |
+| `title` | string | Yes | Title associated with this revision; maximum 120 Unicode code points after trimming. |
 | `targetDurationSeconds` | number enum | Yes | `30`, `60`, or `90`. |
 | `language` | string | Yes | `en` in MVP. |
 | `voiceId` | string | Yes | Selected English voice. |
@@ -353,10 +353,16 @@ Use cursor pagination for project/history lists; avoid unbounded reads and offse
 
 ## 8. Limits and validation
 
-Initial configurable limits for implementation planning (not final product policy):
+Implemented MVP brief limits and settings:
 
-- Brief description: maximum 10,000 characters.
+- Brief description: 1–10,000 Unicode code points after trimming.
+- Project title: 1–120 Unicode code points after trimming; control characters are rejected.
 - Target duration: exactly 30, 60, or 90 seconds.
+- Language: English (`en`).
+- Voices: Indian English (`en-IN-Neural2-A`) and US English (`en-US-Neural2-A`); default Indian English. Voice availability remains provisional until TTS feasibility is completed.
+- Visual style: animated diagrams (`diagram-v1`); this is the only MVP style.
+- New project form default duration: 60 seconds; the API still requires the client to submit a supported duration.
+- Shared constants, user-facing option labels, default settings, and trimmed Unicode code-point counting live in [`packages/contracts/briefPolicy.js`](./packages/contracts/briefPolicy.js).
 - Plan: maximum 12 scenes; maximum per-scene narration/caption lengths enforced.
 - Audio/video: store object references only; no base64 media in Firestore.
 - Document size: keep each plan/review/generation document well below Firestore's 1 MiB document limit.

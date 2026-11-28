@@ -1,5 +1,11 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import type { FastifyInstance } from 'fastify';
+import {
+  projectDurationSeconds,
+  projectLanguages,
+  projectVisualStyleIds,
+  projectVoiceIds,
+} from '@sketchtalk/contracts/briefPolicy';
 import { requireAuthenticatedUser, requireResourceOwner } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
@@ -16,7 +22,10 @@ const validStages = new Set([
   'ready',
   'failed',
 ]);
-const validDurations = new Set([30, 60, 90]);
+const validDurations = new Set<number>(projectDurationSeconds);
+const validLanguages = new Set<string>(projectLanguages);
+const validVoiceIds = new Set<string>(projectVoiceIds);
+const validVisualStyleIds = new Set<string>(projectVisualStyleIds);
 
 function notFound(): ApiError {
   return new ApiError(404, 'not_found', 'Not Found', 'The requested resource was not found.');
@@ -109,9 +118,12 @@ export function registerGetProjectRoute(app: FastifyInstance): void {
       || revision < 1
       || typeof targetDurationSeconds !== 'number'
       || !validDurations.has(targetDurationSeconds)
-      || language !== 'en'
+      || typeof language !== 'string'
+      || !validLanguages.has(language)
       || typeof voiceId !== 'string'
+      || !validVoiceIds.has(voiceId)
       || typeof visualStyleId !== 'string'
+      || !validVisualStyleIds.has(visualStyleId)
       || !(createdAt instanceof Timestamp)
       || !(updatedAt instanceof Timestamp)
       || briefData.revision !== revision
