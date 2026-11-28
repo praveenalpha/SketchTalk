@@ -98,16 +98,14 @@ The user's working preference is to proceed slowly, one numbered feature at a ti
 
 ## 6. Git checkpoint and remote status
 
-Local `main` currently contains these commits after the last known remote commit:
+The latest observed `origin/main` is `a742ef7` (`docs: add project continuity handoff`). It includes the framework decision, Firebase token boundary, and project handoff. These later commits are local and still need to be pushed:
 
 | Commit | Change | Remote status at handoff |
 | --- | --- | --- |
-| `3bcf23c` | `docs(api): select Fastify for API foundation` | Local only; push failed due to missing GitHub HTTPS credentials |
-| `d89cb5e` | `feat(api): verify Firebase ID tokens` | Local only; push failed due to missing GitHub HTTPS credentials |
-| `a742ef7` | `docs: add project continuity handoff` | Local only; push failed due to missing GitHub HTTPS credentials |
 | `354fcbe` | `fix(api): enforce method-specific health auth` | Local only; push failed due to missing GitHub HTTPS credentials |
+| `f3bf364` | `docs: refresh QA handoff checkpoint` | Local only; push failed due to missing GitHub HTTPS credentials |
 
-The last known `origin/main` was `64add55` (`feat(profile): add optional creator type onboarding`). The working tree is clean after the latest QA follow-up commit, and the branch is four commits ahead of that remote checkpoint.
+The previous remote checkpoint had been `64add55` (`feat(profile): add optional creator type onboarding`). The working tree was clean after the latest QA follow-up commit; `main` was two commits ahead of the latest observed `origin/main` when this status correction was prepared. This documentation correction will add one more local commit to push.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -116,7 +114,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains all four local commits and the handoff documentation. Do not reset or force-push; the local branch is simply ahead of the last known remote checkpoint.
+Verify the remote branch contains `354fcbe` and `f3bf364`. Do not reset or force-push; the local branch is simply ahead of the last known remote checkpoint.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -125,7 +123,7 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 1. Sign in to the ChatGPT Business account/workspace in the desktop app.
 2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
-4. Confirm the checked-out branch and latest commit. If cloning before the pending push is resolved, the remote will not contain `3bcf23c`, `d89cb5e`, `a742ef7`, or `354fcbe` yet.
+4. Confirm the checked-out branch and latest commit. If cloning before the pending push is resolved, the remote will not contain the QA fix (`354fcbe`) or this latest handoff refresh yet.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
 6. Review Step 6.2 before proceeding to Step 6.3. Ask the assistant to continue from the current checkpoint and follow the one-step-at-a-time process.
 
