@@ -93,14 +93,15 @@ Completed and user-reviewed steps are checked in [IMPLEMENTATION_PLAN.md](./IMPL
 - Step 6.1 (choose Fastify): complete.
 - Step 6.2 (Firebase Admin token verification and API errors): user accepted after QA blockers were fixed; emulator token and UID propagation verified.
 - Step 6.3 (Firestore access for local API development): user accepted; emulator available and owner profile create/read verified through REST. Browser Google sign-in UI remains an additional manual check.
-- Step 6.4 (API authorization helpers): currently being implemented; use this handoff and implementation plan as the review point.
+- Step 6.4 (API authorization helpers): implemented and accepted by the user; shared helpers return verified identity and enforce generic 404 owner mismatch behavior.
+- Step 7.1 (shared project types): implemented locally; review the shared contracts package and API shape alignment before proceeding to project endpoints.
 - Project APIs and every later workflow feature: planned, not implemented.
 
 The user's working preference is to proceed slowly, one numbered feature at a time, document decisions and results alongside implementation, and commit/push each accepted step to GitHub.
 
 ## 6. Git checkpoint and remote status
 
-The latest observed `origin/main` is `86b70e6` (`feat(api): configure local Firebase emulators`). Local `main` has the port correction `0cdd0fa` and the current Step 6.4 work ahead of the remote. Earlier API QA and handoff commits are present in the remote tracking history.
+The latest observed `origin/main` is `84d85b4` (`feat(api): add reusable authorization helpers`). It includes the emulator configuration, API port correction, auth QA fixes, and Step 6.4. The shared project type definitions in this checkpoint are local changes awaiting commit/push.
 
 To publish, authenticate GitHub Desktop/CLI for `praveenalpha/SketchTalk`, then from the repository run:
 
@@ -109,7 +110,7 @@ git status
 git push origin main
 ```
 
-Verify the remote branch contains the latest Step 6.4 commit after it is reviewed and pushed. Do not reset or force-push.
+Verify the remote branch contains the Step 7.1 contracts commit after it is reviewed and pushed. Do not reset or force-push.
 
 ## 7. Continuing from a different ChatGPT Business account
 
@@ -118,7 +119,7 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 1. Sign in to the ChatGPT Business account/workspace in the desktop app.
 2. Open the same local `VideoGenerator` repository if it is available there, or clone `https://github.com/praveenalpha/SketchTalk.git` after the local commits and handoff file are pushed.
 3. Open this `PROJECT_HANDOFF.md` first, then [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
-4. Confirm the checked-out branch and latest commit. If cloning before pending local commits are pushed, the remote will not include the API port correction or Step 6.4 helpers.
+4. Confirm the checked-out branch and latest commit. If cloning before pending local commits are pushed, the remote will not include the Step 7.1 shared project types.
 5. Reconnect Firebase/GitHub services in the Business account as needed. Never copy credentials into the repository or this handoff.
 6. Review Step 6.3, then launch the local emulators and validate web profile persistence plus Firebase token verification. Ask the assistant to continue from the current checkpoint and follow the one-step-at-a-time process.
 
@@ -126,6 +127,6 @@ This repository handoff preserves the project state, but changing the ChatGPT/Co
 
 1. Review Step 6.3 configuration in `firebase.json`, the web Firebase client, and `apps/api/src/firebase/`.
 2. Install the Firebase CLI and Java if needed, then start Auth/Firestore using the demo project and validate the local flow.
-3. Review the Step 6.4 authorization helpers, then implement shared project types as Step 7.1.
-4. Push the local port correction and Step 6.4 commits after GitHub authentication is available.
+3. Review Step 7.1 contracts, then implement project creation as Step 7.2.
+4. Push the Step 7.1 commit after GitHub authentication is available.
 

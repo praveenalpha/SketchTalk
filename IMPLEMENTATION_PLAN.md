@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, and local Firebase Emulator setup are complete; API authorization helpers are in progress
+**Status:** Public site, Google authentication, Firebase profile persistence, empty dashboard, creator-profile onboarding, API token verification, local Firebase Emulator setup, and API authorization helpers are complete; shared project types are in progress
 **Plan style:** One small, reviewable step at a time  
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Step 6.4 adds reusable helpers that route handlers use to obtain the verified user and apply consistent owner checks. Steps 6.2 and 6.3 have been accepted and runtime-checked with the local Firebase emulators. Actual browser-driven Google sign-in remains a separate UI check; no product API routes exist yet.
+**Current focus:** Step 7.1 defines compile-time API types for project summaries, project resources, brief summaries, create-project requests, and paginated project lists. Steps 6.2–6.4 have been accepted. Runtime validation of incoming API JSON will be added with the corresponding endpoint steps; no product project routes exist yet.
 
 ## MVP feature map
 
@@ -74,12 +74,14 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **6.3 Connect Firestore in local development.** Configure emulator/project selection and keep production credentials out of local files.
 
 **Step 6.3 behavior and acceptance:** Start Auth and Firestore emulators with one demo project ID and local-only ports (Auth 9099, Firestore 8080, API 8081). The web SDK connects only when `VITE_USE_FIREBASE_EMULATORS=true`; the API Admin SDK reads Auth/Firestore emulator host variables and can initialize without ADC in emulator mode. Local environment templates are safe to commit, actual local files remain ignored, and the emulator rules preserve owner-only profile access while denying direct browser access to project/workflow documents. Runtime check (November 29): Auth/Firestore emulator services and Emulator UI were reachable; Auth emulator issued a test identity/token; Firestore REST accepted profile creation with server timestamps and the owner token, then returned the profile on owner read (200/200); API and web health/page endpoints returned 200. The API and Firestore initially shared port 8080; local API was moved to 8081. Actual browser-driven Google sign-in and the web SDK's `ensureUserProfile` path remain to be checked.
-- [ ] **6.4 Add API authorization helpers.** Derive the user UID from the verified token and centralize owner checks.
+- [x] **6.4 Add API authorization helpers.** Derive the user UID from the verified token and centralize owner checks.
 
 **Steps 6.2–6.3 review status:** Accepted after the November 29 QA follow-up and local emulator verification. Browser-driven Google sign-in remains an additional UI check, separate from the completed API token, UID propagation, emulator configuration, and Firestore owner-rule checks.
 
 **Step 6.4 behavior and acceptance:** API handlers use `requireAuthenticatedUser(request)` for the verified user; use `requireResourceOwner(request, ownerUid)` after loading an owner-scoped resource. Missing authentication returns generic 401. Missing, malformed, or mismatched owner IDs return the same generic 404, avoiding resource-existence disclosure. The helper returns the authenticated user to support subsequent path construction. No project endpoint is introduced by this step.
 - [ ] **7.1 Define shared project types.** Add resource types from the API contract without exposing Firestore document shapes to the browser.
+
+**Step 7.1 behavior and acceptance:** Keep compile-time TypeScript types in the shared contracts package for supported duration and workflow stage values, project brief/resource/list views, and the create-project request. API response types use ISO timestamp strings and opaque IDs, and omit Firestore-only fields including owner UID and schema metadata. These types do not replace runtime request validation, which is implemented with the corresponding endpoint.
 - [ ] **7.2 Create a project.** Implement one authenticated create-project endpoint and its persistence path.
 - [ ] **7.3 List the current user’s projects.** Return only owner-scoped summaries with stable status and timestamps.
 - [ ] **7.4 Load one project.** Add owner-checked project detail retrieval and not-found behavior.

@@ -8,6 +8,7 @@ SketchTalk turns a written idea into a short narrated animated video. This repos
 - [Architecture](./ARCHITECTURE.md)
 - [Database design](./DATABASE_DESIGN.md)
 - [API contracts](./API_CONTRACTS.md)
+- [Shared API contracts](./packages/contracts/src/index.ts)
 - [Authentication setup](./AUTHENTICATION_SETUP.md)
 - [Implementation plan](./IMPLEMENTATION_PLAN.md)
 - [Project history and continuation handoff](./PROJECT_HANDOFF.md)

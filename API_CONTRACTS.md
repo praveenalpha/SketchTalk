@@ -66,6 +66,8 @@ The key should be random, unique per deliberate generation action, and reused on
 
 These are public API views, not direct Firestore document dumps. Internal fields such as owner UID, provider error bodies, object keys, idempotency hashes, and worker diagnostics are excluded.
 
+The shared TypeScript API views are defined in [`packages/contracts/src/index.ts`](./packages/contracts/src/index.ts). They deliberately omit Firestore-only fields such as `ownerUid`, `schemaVersion`, and `isDeleted`. API timestamps are RFC 3339 UTC strings.
+
 ### 4.1 Project
 
 ```json
@@ -268,7 +270,7 @@ Returns the project summary and current brief, plus IDs and summaries for the la
   "latestReviewId": null,
   "latestPlanId": null,
   "approvedPlanId": null,
-  "currentGeneration": null,
+  "currentGenerationId": null,
   "createdAt": "2026-11-28T10:30:00Z",
   "updatedAt": "2026-11-28T10:30:00Z"
 }

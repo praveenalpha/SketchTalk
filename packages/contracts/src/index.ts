@@ -1,2 +1,66 @@
-// Shared API and scene-schema types will be introduced in the matching plan steps.
-export {};
+/** Supported MVP render durations. */
+export const projectDurationSeconds = [30, 60, 90] as const;
+export type ProjectDurationSeconds = (typeof projectDurationSeconds)[number];
+
+/** Dashboard/editor workflow projection. `deleted` is never returned in project lists. */
+export const projectWorkflowStages = [
+  'draft',
+  'reviewing',
+  'needs_review',
+  'plan_ready',
+  'approved',
+  'generating',
+  'ready',
+  'failed',
+  'deleted',
+] as const;
+export type ProjectWorkflowStage = (typeof projectWorkflowStages)[number];
+
+/** RFC 3339 UTC timestamp returned by the API. */
+export type ApiTimestamp = string;
+
+/** Public API view of a project's current brief; this is not a Firestore document. */
+export interface ProjectBrief {
+  versionId: string;
+  revision: number;
+  description: string;
+  targetDurationSeconds: ProjectDurationSeconds;
+  language: 'en';
+  voiceId: string;
+  visualStyleId: string;
+}
+
+/** Fields returned in dashboard project lists. */
+export interface ProjectSummary {
+  id: string;
+  title: string;
+  workflowStage: ProjectWorkflowStage;
+  targetDurationSeconds: ProjectDurationSeconds;
+  updatedAt: ApiTimestamp;
+}
+
+/** Public API project representation; internal owner and Firestore fields are omitted. */
+export interface ProjectResource extends ProjectSummary {
+  brief: ProjectBrief;
+  latestReviewId: string | null;
+  latestPlanId: string | null;
+  approvedPlanId: string | null;
+  currentGenerationId: string | null;
+  createdAt: ApiTimestamp;
+}
+
+/** Request body for POST /v1/projects. */
+export interface CreateProjectRequest {
+  title?: string;
+  description: string;
+  targetDurationSeconds: ProjectDurationSeconds;
+  language?: 'en';
+  voiceId?: string;
+  visualStyleId?: string;
+}
+
+/** Response body for GET /v1/projects. */
+export interface ListProjectsResponse {
+  items: ProjectSummary[];
+  nextCursor: string | null;
+}
