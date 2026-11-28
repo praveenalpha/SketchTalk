@@ -7,10 +7,18 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "cleanup:deleted-projects": "node dist/cleanupProjectData.js",
+    "generation-worker": "node --env-file-if-exists=.env.worker.local dist/generations/taskServer.js",
+    "generation-worker:local": "node --env-file-if-exists=.env.worker.local dist/generations/localGenerationWorker.js",
     "voice-evaluation": "node --env-file-if-exists=.env.worker.local dist/narration/generateVoiceSamples.js"
   },
   "dependencies": {
-    "firebase-admin": "^14.5.1"
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "fastify": "^5.12.8",
+    "firebase-admin": "^14.5.1",
+    "google-auth-library": "^11.3.4"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

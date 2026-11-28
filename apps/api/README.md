@@ -1,6 +1,6 @@
 # SketchTalk API
 
-The API uses Fastify and Firebase Admin. All `/v1/*` routes require a verified Firebase ID token except `GET /v1/healthz`. The existing `/healthz` liveness route is also public. Project CRUD and brief review routes are implemented; planning and generation routes remain future work.
+The API uses Fastify and Firebase Admin. All `/v1/*` routes require a verified Firebase ID token except `GET /v1/healthz`. The existing `/healthz` liveness route is also public. Project CRUD, brief review/plan workflows, and the asynchronous generation request/status API are implemented.
 
 ## Local Firebase Emulator setup
 
@@ -13,6 +13,27 @@ Local development uses a demo project ID so the app cannot accidentally access a
 5. In separate terminals, run `npm run dev:api` and `npm run dev:web`.
 
 The API loads `.env.api.local` using Node's `--env-file-if-exists`; this file is ignored by Git. Set `PORT=8081` in it (the API default is also 8081). `WEB_ORIGINS` is a comma-separated exact-origin allowlist for browser access; local defaults allow Vite at `127.0.0.1:5173` and `localhost:5173`, while production must set the deployed web origin explicitly. The API handles only the allowed origins' preflight requests and permits the bearer authorization/content-type headers used by the web client. The web SDK connects to the local Auth and Firestore emulators only when `VITE_USE_FIREBASE_EMULATORS=true`. The API Admin SDK connects to them through `FIREBASE_AUTH_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST`. All three Firebase project ID values must remain `demo-sketchtalk-local`.
+
+## Local video generation
+
+Set `GENERATION_MODE=local-fake` in `.env.api.local` and `.env.worker.local`. This requires no TTS, queue, or object-storage credentials. The deterministic local MP4 uses validated scene templates, zoom motion, burned-in captions, and a silent audio placeholder; the API marks it `demoMode: true`. It makes no provider calls.
+
+Start the emulators, API, web app, and worker in separate terminals:
+
+```sh
+npm run build
+npm run dev:api
+npm run dev:web
+npm run generation-worker:local --workspace @sketchtalk/worker
+```
+
+The local worker polls the Firestore outbox. MP4 and VTT files stay under the ignored `apps/worker/generation-output/` directory and are not served publicly. The current UI shows persisted progress and completion; authorized preview/download URLs are the next roadmap phase.
+
+## Cloud Tasks and private storage
+
+For production, set `GENERATION_MODE=provider` for API and worker. Configure `CLOUD_TASKS_PROJECT_ID`, `CLOUD_TASKS_LOCATION`, `CLOUD_TASKS_QUEUE`, `GENERATION_WORKER_URL`, and `GENERATION_WORKER_SERVICE_ACCOUNT`. Create the queue with a maximum of three attempts and bounded exponential backoff; task bodies contain only project and generation IDs. Grant the task service account `roles/run.invoker` on the private worker service.
+
+Configure a private R2 bucket using `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. The worker stores owner/project/generation-prefixed object keys and verifies media before marking a generation ready. Paid TTS is separately gated by provider acknowledgement and server-side credentials. Voice/provider, renderer, and storage decisions remain provisional until Phase 5 listening/export review is complete; do not enable provider mode for public traffic yet.
 
 ## Brief review providers
 

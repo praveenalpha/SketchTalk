@@ -11,6 +11,8 @@ import { projectDurationSeconds } from '@sketchtalk/contracts/briefPolicy';
 import { parseReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import type { ReviewDisposition, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { parsePlanResource } from '@sketchtalk/contracts/planPolicy';
+import { parseGenerationResource } from '@sketchtalk/contracts/generationPolicy';
+import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
 
 export class ProjectsApiError extends Error {}
 
@@ -123,7 +125,7 @@ async function requestProjectApi<T>(
         if (error instanceof ProjectsApiError) throw error;
       }
       throw new ProjectsApiError(response.status === 429
-        ? 'You have reached today’s live review limit. Try again tomorrow.'
+        ? 'You have reached the current service limit. Try again later.'
         : response.status === 409
           ? 'The saved version changed. Reload the project and try again.'
           : 'Please check the project details and try again.');
@@ -298,4 +300,66 @@ export async function approvePlan(
   if (typeof result !== 'object' || result === null || !('plan' in result)) throw new ProjectsApiError('The plan service returned an unreadable response.');
   try { return parsePlanResource(result.plan); }
   catch { throw new ProjectsApiError('The plan service returned an unreadable response.'); }
+}
+
+export interface CreateGenerationResponse {
+  generation: GenerationResource;
+  statusUrl: string;
+}
+
+function parseGenerationEnvelope(value: unknown, requireStatusUrl: boolean): CreateGenerationResponse {
+  if (typeof value !== 'object' || value === null || !('generation' in value)
+    || (requireStatusUrl && (!('statusUrl' in value) || typeof value.statusUrl !== 'string'))) {
+    throw new ProjectsApiError('The generation service returned an unreadable response.');
+  }
+  try {
+    const generation = parseGenerationResource(value.generation);
+    const statusUrl = requireStatusUrl && 'statusUrl' in value && typeof value.statusUrl === 'string'
+      ? value.statusUrl : '';
+    return { generation, statusUrl };
+  } catch {
+    throw new ProjectsApiError('The generation service returned an unreadable response.');
+  }
+}
+
+export async function createGeneration(
+  idToken: string,
+  projectId: string,
+  input: { planId: string; planHash: string },
+  idempotencyKey: string,
+): Promise<CreateGenerationResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/projects/${encodeURIComponent(projectId)}/generations`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify({ ...input, output: { format: 'mp4', width: 1280, height: 720, frameRate: 24 } }),
+    });
+  } catch {
+    throw new ProjectsApiError('We could not reach the generation service. Check your connection and try again.');
+  }
+  if (!response.ok) {
+    if (response.status === 401) throw new ProjectsApiError('Your sign-in session needs to be refreshed. Please sign in again.');
+    try {
+      const problem: unknown = await response.json();
+      if (typeof problem === 'object' && problem !== null && 'detail' in problem && typeof problem.detail === 'string') throw new ProjectsApiError(problem.detail);
+    } catch (error) {
+      if (error instanceof ProjectsApiError) throw error;
+    }
+    throw new ProjectsApiError('The video could not be queued. Please try again.');
+  }
+  try { return parseGenerationEnvelope(await response.json(), true); }
+  catch (error) { if (error instanceof ProjectsApiError) throw error; throw new ProjectsApiError('The generation service returned an unreadable response.'); }
+}
+
+export async function getGeneration(idToken: string, projectId: string, generationId: string): Promise<GenerationResource> {
+  const response = await requestProjectApi<unknown>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/generations/${encodeURIComponent(generationId)}`,
+  );
+  return parseGenerationEnvelope(response, false).generation;
 }

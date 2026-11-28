@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { isNarrationTimingMismatch, parsePlanDraft, parsePlanResource } from '@sketchtalk/contracts/planPolicy';
@@ -9,6 +9,7 @@ import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
 import { getPlanGenerator } from './planGeneratorProvider.js';
 import type { PlanGenerationResult, PlanGenerator } from './PlanGenerator.js';
+import { computePlanContentHash } from './planHash.js';
 
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
 const briefVersionIdPattern = /^brf_[A-Za-z0-9_-]{16}$/u;
@@ -20,21 +21,6 @@ function unavailable(): ApiError { return new ApiError(503, 'firestore_unavailab
 function validation(detail: string): ApiError { return new ApiError(422, 'validation_failed', 'Validation failed', detail); }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function id(prefix: 'pln' | 'use'): string { return `${prefix}_${randomBytes(12).toString('base64url')}`; }
-
-function computePlanContentHash(
-  briefVersionId: string,
-  visualStyleId: string,
-  scriptText: string,
-  scenes: ParsedPlanDraft['scenes'],
-): string {
-  return `sha256:${createHash('sha256').update(JSON.stringify([
-    briefVersionId,
-    sceneSchemaVersion,
-    visualStyleId,
-    scriptText,
-    scenes,
-  ])).digest('hex')}`;
-}
 
 function toResource(planId: string, data: Record<string, unknown>): PlanResource {
   const createdAt = data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null;

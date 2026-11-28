@@ -63,9 +63,24 @@ function timestamp(value, label) {
   return value;
 }
 
+function parseCaptions(input) {
+  if (input === null) return null;
+  onlyKeys(input, new Set(['fileName', 'mimeType', 'byteSize', 'checksumSha256']), 'Caption artifact');
+  if (typeof input.fileName !== 'string' || Array.from(input.fileName).length < 1 || Array.from(input.fileName).length > generationLimits.maxFileNameCodePoints || /[\\/\u0000-\u001f\u007f]/u.test(input.fileName)) {
+    throw new GenerationSchemaError('Caption fileName is invalid.');
+  }
+  if (input.mimeType !== 'text/vtt' || !Number.isSafeInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > 1_000_000) {
+    throw new GenerationSchemaError('Caption metadata is invalid.');
+  }
+  if (typeof input.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(input.checksumSha256)) {
+    throw new GenerationSchemaError('Caption checksumSha256 is invalid.');
+  }
+  return { fileName: input.fileName, mimeType: input.mimeType, byteSize: input.byteSize, checksumSha256: input.checksumSha256 };
+}
+
 function parseArtifact(input) {
   if (input === null) return null;
-  onlyKeys(input, new Set(['fileName', 'mimeType', 'byteSize', 'durationSeconds', 'width', 'height', 'checksumSha256']), 'Artifact');
+  onlyKeys(input, new Set(['fileName', 'mimeType', 'byteSize', 'durationSeconds', 'width', 'height', 'checksumSha256', 'captions']), 'Artifact');
   if (typeof input.fileName !== 'string' || Array.from(input.fileName).length < 1 || Array.from(input.fileName).length > generationLimits.maxFileNameCodePoints || /[\\/\u0000-\u001f\u007f]/u.test(input.fileName)) {
     throw new GenerationSchemaError('Artifact fileName is invalid.');
   }
@@ -84,6 +99,8 @@ function parseArtifact(input) {
   if (typeof input.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(input.checksumSha256)) {
     throw new GenerationSchemaError('Artifact checksumSha256 is invalid.');
   }
+  const captions = parseCaptions(input.captions);
+  if (captions === null) throw new GenerationSchemaError('A ready artifact must include captions.');
   return {
     fileName: input.fileName,
     mimeType: input.mimeType,
@@ -92,6 +109,7 @@ function parseArtifact(input) {
     width: input.width,
     height: input.height,
     checksumSha256: input.checksumSha256,
+    captions,
   };
 }
 
@@ -99,7 +117,7 @@ function parseArtifact(input) {
 export function parseGenerationResource(input) {
   onlyKeys(input, new Set([
     'id', 'planId', 'planHash', 'status', 'stage', 'progressPercent', 'attemptCount',
-    'retryable', 'artifact', 'error', 'createdAt', 'updatedAt', 'completedAt',
+    'retryable', 'demoMode', 'artifact', 'error', 'createdAt', 'updatedAt', 'completedAt',
   ]), 'Generation resource');
 
   if (typeof input.id !== 'string' || !/^gen_[A-Za-z0-9_-]{16}$/u.test(input.id)) throw new GenerationSchemaError('Generation id is invalid.');
@@ -110,6 +128,7 @@ export function parseGenerationResource(input) {
   if (!Number.isSafeInteger(input.progressPercent) || input.progressPercent < 0 || input.progressPercent > 100) throw new GenerationSchemaError('Generation progressPercent is invalid.');
   if (!Number.isSafeInteger(input.attemptCount) || input.attemptCount < 0 || input.attemptCount > generationLimits.maxAttempts) throw new GenerationSchemaError('Generation attemptCount is invalid.');
   if (typeof input.retryable !== 'boolean') throw new GenerationSchemaError('Generation retryable must be boolean.');
+  if (typeof input.demoMode !== 'boolean') throw new GenerationSchemaError('Generation demoMode must be boolean.');
 
   const createdAt = timestamp(input.createdAt, 'createdAt');
   const updatedAt = timestamp(input.updatedAt, 'updatedAt');
@@ -159,6 +178,7 @@ export function parseGenerationResource(input) {
     progressPercent: input.progressPercent,
     attemptCount: input.attemptCount,
     retryable: input.retryable,
+    demoMode: input.demoMode,
     artifact,
     error,
     createdAt,

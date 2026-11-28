@@ -84,6 +84,7 @@ export {
 } from '../generationPolicy.js';
 export type {
   GenerationArtifactResource,
+  GenerationCaptionArtifactResource,
   GenerationErrorCode,
   GenerationErrorResource,
   GenerationResource,

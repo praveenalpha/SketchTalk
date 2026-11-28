@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
 import type { PlanResource } from '@sketchtalk/contracts/planPolicy';
+import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
 import type { PlanScene, SceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import { estimateNarrationDurationSeconds, isNarrationTimingMismatch } from '@sketchtalk/contracts/planPolicy';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { approvePlan, createPlan, createReview, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, updateBrief, updateReviewDisposition } from './projectsApi';
+import { approvePlan, createGeneration, createPlan, createReview, getGeneration, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, updateBrief, updateReviewDisposition } from './projectsApi';
 import './dashboard.css';
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
@@ -57,6 +58,10 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [isApprovingPlan, setIsApprovingPlan] = useState(false);
   const [acknowledgedPlanHash, setAcknowledgedPlanHash] = useState<string | null>(null);
+  const [generation, setGeneration] = useState<GenerationResource | null>(null);
+  const [isStartingGeneration, setIsStartingGeneration] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationPollDelay, setGenerationPollDelay] = useState(2000);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -95,6 +100,19 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     }
   }, [projectId, user]);
 
+  const restoreGeneration = useCallback(async (loadedProject: ProjectResource, signal?: AbortSignal) => {
+    setGeneration(null);
+    setGenerationError(null);
+    setGenerationPollDelay(2000);
+    if (!user || !loadedProject.currentGenerationId) return;
+    try {
+      const savedGeneration = await getGeneration(await user.getIdToken(), projectId, loadedProject.currentGenerationId);
+      if (!signal?.aborted) setGeneration(savedGeneration);
+    } catch (cause: unknown) {
+      if (!signal?.aborted) setGenerationError(cause instanceof ProjectsApiError ? cause.message : 'The saved generation status could not be loaded.');
+    }
+  }, [projectId, user]);
+
   useEffect(() => {
     document.title = 'Project — SketchTalk';
     const controller = new AbortController();
@@ -109,6 +127,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         setProject(loadedProject);
         await restoreReview(loadedProject, controller.signal);
         await restorePlan(loadedProject, controller.signal);
+        await restoreGeneration(loadedProject, controller.signal);
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -121,7 +140,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       controller.abort();
       document.title = 'SketchTalk — Turn ideas into animated stories';
     };
-  }, [load, restoreReview, restorePlan]);
+  }, [load, restoreReview, restorePlan, restoreGeneration]);
 
   const handleRetry = async () => {
     setIsLoading(true);
@@ -131,12 +150,59 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       setProject(loadedProject);
       await restoreReview(loadedProject);
       await restorePlan(loadedProject);
+      await restoreGeneration(loadedProject);
     } catch (cause: unknown) {
       setError(cause instanceof ProjectsApiError ? cause.message : 'We could not load this project. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
+
+  const startGeneration = async () => {
+    if (!user || !project || !plan || plan.status !== 'approved' || project.approvedPlanId !== plan.id || isStartingGeneration) return;
+    setIsStartingGeneration(true);
+    setGenerationError(null);
+    setGenerationPollDelay(2000);
+    try {
+      const result = await createGeneration(
+        await user.getIdToken(), projectId,
+        { planId: plan.id, planHash: plan.contentHash },
+        crypto.randomUUID(),
+      );
+      setGeneration(result.generation);
+      const updatedProject = await load();
+      setProject(updatedProject);
+    } catch (cause: unknown) {
+      setGenerationError(cause instanceof ProjectsApiError ? cause.message : 'The video could not be queued. Please try again.');
+    } finally {
+      setIsStartingGeneration(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user || !generation || (generation.status !== 'queued' && generation.status !== 'running')) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const latest = await getGeneration(await user.getIdToken(), projectId, generation.id);
+          if (cancelled) return;
+          setGeneration(latest);
+          setGenerationPollDelay((delay) => Math.min(10_000, Math.ceil(delay * 1.5)));
+          if (latest.status === 'ready' || latest.status === 'failed' || latest.status === 'artifact_deleted') {
+            const updatedProject = await load();
+            if (!cancelled) setProject(updatedProject);
+          }
+        } catch (cause: unknown) {
+          if (!cancelled) {
+            setGenerationError(cause instanceof ProjectsApiError ? cause.message : 'Generation progress could not be refreshed.');
+            setGenerationPollDelay((delay) => Math.min(10_000, Math.ceil(delay * 1.5)));
+          }
+        }
+      })();
+    }, generationPollDelay);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [generation?.id, generation?.status, generationPollDelay, load, projectId, user]);
 
   const runReview = async (force: boolean) => {
     if (!user || !project || isReviewing || isEditing) return;
@@ -182,7 +248,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   };
 
   const beginEditing = () => {
-    if (!project || isReviewing || isGeneratingPlan || isSavingPlan || isApprovingPlan || planHasChanges) return;
+    if (!project || isReviewing || isGeneratingPlan || isSavingPlan || isApprovingPlan || planHasChanges || generation?.status === 'queued' || generation?.status === 'running') return;
     setDescription(project.brief.description);
     setDuration(project.brief.targetDurationSeconds);
     setVoiceId(project.brief.voiceId);
@@ -214,6 +280,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       setReview(null);
       setReviewError(null);
       setPlan(null);
+      setGeneration(null);
       setScriptDraft('');
       setSceneDrafts([]);
       setIsEditing(false);
@@ -247,6 +314,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         return;
       }
       setPlan(response.plan);
+      setGeneration(null);
       setScriptDraft(response.plan.scriptText);
       setSceneDrafts(response.plan.scenes);
       setProject(await load());
@@ -268,6 +336,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         scenes: sceneDrafts,
       });
       setPlan(response.plan);
+      setGeneration(null);
       setScriptDraft(response.plan.scriptText);
       setSceneDrafts(response.plan.scenes);
       setProject(await load());
@@ -400,7 +469,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   {isGeneratingPlan ? 'Creating draft…' : plan ? 'Create a new draft' : 'Create script & scenes'}
                 </button>
               </div>
-              <p className="project-plan-intro">Start with a draft based on your saved description{review ? ' and advisory review' : ''}. Edit the narration and each scene, then approve the exact saved version. Generated plans are drafts; nothing is rendered into a video yet.</p>
+              <p className="project-plan-intro">Start with a draft based on your saved description{review ? ' and advisory review' : ''}. Edit the narration and each scene, then approve the exact saved version before you create a video.</p>
               {planError && <p className="project-review-error" role="alert">{planError}</p>}
               {isGeneratingPlan && <p className="project-review-loading" role="status">Planning a narration and scene outline…</p>}
               {!plan && !isGeneratingPlan && <p className="project-plan-empty">Your script and scene outline will appear here. You can edit every scene before approval.</p>}
@@ -475,7 +544,29 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </div>
               )}
             </section>
-            <p className="project-next-step"><span aria-hidden="true">✧</span> Video rendering will become available after script and scene approval.</p>
+            <section className="project-generation-panel" aria-labelledby="project-generation-title">
+              <div className="project-plan-heading">
+                <div><span className="dashboard-coming-soon">VIDEO GENERATION</span><h2 id="project-generation-title">Bring your approved scenes to life</h2></div>
+                <button className="dashboard-primary-action" type="button" onClick={() => void startGeneration()} disabled={!plan || plan.status !== 'approved' || project.approvedPlanId !== plan.id || isStartingGeneration || generation?.status === 'queued' || generation?.status === 'running'}>
+                  {isStartingGeneration ? 'Starting…' : generation?.status === 'ready' ? 'Generate another video' : generation?.status === 'failed' && generation.retryable ? 'Try generation again' : 'Generate video'}
+                </button>
+              </div>
+              {!plan || plan.status !== 'approved' || project.approvedPlanId !== plan.id ? <p className="project-plan-estimate">Save and approve the current script and scene plan to enable video generation.</p> : null}
+              {generationError && <p className="project-review-error" role="alert">{generationError}</p>}
+              {generation && (
+                <div className="project-generation-status" aria-live="polite">
+                  <div className="project-generation-status-heading"><strong>{generation.status === 'ready' ? 'Your video is ready' : generation.status === 'failed' ? 'Generation needs attention' : generation.status === 'artifact_deleted' ? 'Video file deleted' : 'Creating your video'}</strong><span>{generation.status.replace('_', ' ')}</span></div>
+                  {(generation.status === 'queued' || generation.status === 'running') && <>
+                    <progress max={100} value={generation.progressPercent} aria-label={`Generation progress: ${generation.progressPercent}%`} />
+                    <p>{generation.stage === 'queued' ? 'Waiting in the generation queue…' : `${generation.stage[0]?.toUpperCase()}${generation.stage.slice(1)}…`} {generation.progressPercent}%</p>
+                  </>}
+                  {generation.error && <p className="project-review-error" role="alert">{generation.error.message}</p>}
+                  {generation.status === 'ready' && <p>The MP4 and captions are stored privately. Video preview and download controls are the next product step.</p>}
+                  {generation.demoMode && <p className="project-generation-demo-note">Local demo output: visuals and captions are rendered with a silent placeholder audio track. No TTS provider was called.</p>}
+                  {generation.artifact && <p>{generation.artifact.durationSeconds.toFixed(1)} seconds · {generation.artifact.width} × {generation.artifact.height} · {Math.ceil(generation.artifact.byteSize / 1_000_000)} MB · captions included</p>}
+                </div>
+              )}
+            </section>
           </>
         )}
       </main>

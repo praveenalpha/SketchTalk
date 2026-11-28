@@ -1,5 +1,6 @@
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
+import { getPrivateArtifactStorage } from './generations/artifactStorage.js';
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -58,12 +59,28 @@ async function markRetry(ref: FirebaseFirestore.DocumentReference, code: string,
 async function purgeProject(jobRef: FirebaseFirestore.DocumentReference, job: DeletionJob): Promise<void> {
   const projectRef = firestore.collection('users').doc(job.ownerUid).collection('projects').doc(job.projectId);
   const generationSnapshots = await projectRef.collection('generations').get();
-  const hasStoredMedia = generationSnapshots.docs.some((doc) => {
-    const artifact = doc.get('artifact');
-    return typeof artifact?.objectKey === 'string' && artifact.objectKey.length > 0;
-  });
-  if (hasStoredMedia) {
-    await markRetry(jobRef, 'media_cleanup_not_configured', job.attemptCount);
+  const storage = getPrivateArtifactStorage();
+  try {
+    for (const generation of generationSnapshots.docs) {
+      const artifact: unknown = generation.get('artifact');
+      if (typeof artifact !== 'object' || artifact === null) continue;
+      const record = artifact as Record<string, unknown>;
+      const generationPrefix = `private/${job.ownerUid}/${job.projectId}/${generation.id}/`;
+      if (typeof record.objectKey === 'string') {
+        if (!record.objectKey.startsWith(generationPrefix)) throw new Error('artifact_key_scope_invalid');
+        await storage.delete(record.objectKey);
+      }
+      if (typeof record.captions === 'object' && record.captions !== null) {
+        const captions = record.captions as Record<string, unknown>;
+        if (typeof captions.objectKey === 'string') {
+          if (!captions.objectKey.startsWith(generationPrefix)) throw new Error('caption_key_scope_invalid');
+          await storage.delete(captions.objectKey);
+        }
+      }
+      await storage.deletePrefix(generationPrefix);
+    }
+  } catch {
+    await markRetry(jobRef, 'media_cleanup_failed', job.attemptCount);
     return;
   }
 

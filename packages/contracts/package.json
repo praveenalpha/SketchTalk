@@ -24,6 +24,10 @@
     "./generationPolicy": {
       "types": "./generationPolicy.d.ts",
       "import": "./generationPolicy.js"
+    },
+    "./planHash": {
+      "types": "./planHash.d.ts",
+      "import": "./planHash.js"
     }
   }
 }

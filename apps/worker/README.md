@@ -1,6 +1,6 @@
 # Background worker
 
-This workspace currently implements scheduled cleanup for soft-deleted projects. Video rendering, TTS, and generation queue processing are still unimplemented.
+This workspace implements scheduled project cleanup, the generation task endpoint, a deterministic local fake worker, scene rendering/MP4 verification, private artifact storage adapters, and gated TTS provider integration.
 
 ## Project deletion retention
 
@@ -11,11 +11,28 @@ npm run build --workspace @sketchtalk/worker
 npm run cleanup:deleted-projects --workspace @sketchtalk/worker
 ```
 
-The worker uses leases so interrupted jobs can be reclaimed, retries failures with exponential backoff, and writes an observable job status. If a generation refers to stored media through `artifact.objectKey`, the job is deferred with `media_cleanup_not_configured`; configure an object-storage cleanup adapter before using generated media in production. The worker does not claim successful deletion while media remains.
+The cleanup worker uses leases so interrupted project purges can be reclaimed. It deletes private video, caption, and per-scene audio objects before recursively deleting Firestore data; failures retain the scheduled job for retry.
+
+## Local fake generation
+
+The local fake mode produces a deterministic MP4 with validated diagram templates, zoom motion, timed/burned captions, and a silent audio placeholder. It makes no TTS/provider request and sets `demoMode: true`. Files remain private under `generation-output/` (ignored by Git).
+
+```sh
+npm run build --workspace @sketchtalk/worker
+npm run generation-worker:local --workspace @sketchtalk/worker
+```
+
+Start the Firebase Auth/Firestore emulators, API, and web app in separate terminals. Set `GENERATION_MODE=local-fake`, `FIREBASE_PROJECT_ID=demo-sketchtalk-local`, and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` in the ignored worker environment. The worker polls the outbox and revalidates the approved plan/hash before claiming a task.
+
+## Production task delivery and media
+
+The private Fastify worker accepts `POST /tasks/generate`. In production it verifies a Google-signed OIDC ID token, its audience, and the allowlisted Cloud Tasks service-account email. Queue configuration must cap attempts at three and use bounded backoff. Only project and generation IDs are sent in task bodies. Leases, approved-plan/hash rechecks, and generation-scoped stage audio make duplicate task delivery idempotent.
+
+For R2, set `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`; the bucket must be private. Local development uses the private filesystem adapter. Project-retention cleanup deletes objects under the user's project/generation prefix before removing project data.
 
 ## Text-to-speech feasibility
 
-`src/narration/TtsProvider.ts` defines the replaceable server-side provider contract. `ElevenLabsTtsProvider.ts` is a disconnected feasibility adapter for ElevenLabs' timestamped speech endpoint. It is not wired to the inactive generation worker. It receives its key through constructor injection so later runtime configuration can use a managed secret; never place a provider key in web variables, Firestore, logs, or source control. Do not send a request until voice/provider evaluation, account terms, and spend controls are approved. No environment key is required to build or typecheck the adapter.
+`src/narration/TtsProvider.ts` defines the replaceable server-side provider contract. The worker can use either the ElevenLabs or Google adapter only in `GENERATION_MODE=provider`, with `GENERATION_PAID_SERVICES_CONFIRMED=true` and server-side credentials. Local fake mode never uses the adapters. Voice/provider evaluation, terms, costs, and renderer decisions remain open; do not enable paid mode until those decisions are approved. Keep keys out of web variables, Firestore, logs, and source control.
 
 Provider failures carry both `retryDisposition` (`never`, `safe`, or `uncertain`) and `billingRisk` (`none`, `possible`, or `confirmed`). A timeout, transport loss, 408/5xx response, or unreadable/invalid success payload has uncertain outcome and possible billing; automatic retries must not repeat those calls without an idempotency guarantee or explicit duplicate-charge policy. A 429 is marked safe to retry; definite request rejections are non-retryable. Invalid alignment is discarded as `null` rather than exposed downstream. Accepted timing arrays are capped at 20,000 entries, ordered, non-reversed, and bounded to 600 seconds.
 

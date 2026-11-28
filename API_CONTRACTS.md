@@ -587,6 +587,7 @@ For the MVP, output settings must match the supported profile. Clients cannot re
     "progressPercent": 0,
     "attemptCount": 0,
     "retryable": false,
+    "demoMode": true,
     "artifact": null,
     "error": null,
     "createdAt": "2026-11-28T10:42:00Z",
@@ -607,7 +608,7 @@ Repeat with the same idempotency key and same request returns the original gener
 
 Returns the Generation resource. Polling guidance: start at 2 seconds and back off to a maximum of 10 seconds while status is `queued` or `running`; stop when terminal (`ready`, `failed`, `artifact_deleted`). A future version may use server-sent events, but polling is sufficient for MVP.
 
-The response is validated against the shared `GenerationResource` contract in `packages/contracts/generationPolicy.js`. Statuses are `queued`, `running`, `ready`, `failed`, and `artifact_deleted`; stages are `queued`, `narrating`, `captioning`, `rendering`, `assembling`, `uploading`, `verifying`, and `complete`. `attemptCount` is bounded to three. Errors use an allowlisted code and fixed safe message. Completed artifact metadata contains filename, `video/mp4` MIME type, byte size, duration, dimensions, and SHA-256 checksum. Storage object keys, signed URLs, and provider diagnostics are never included in this resource.
+The response is validated against the shared `GenerationResource` contract in `packages/contracts/generationPolicy.js`. Statuses are `queued`, `running`, `ready`, `failed`, and `artifact_deleted`; stages are `queued`, `narrating`, `captioning`, `rendering`, `assembling`, `uploading`, `verifying`, and `complete`. `attemptCount` is bounded to three. Errors use an allowlisted code and fixed safe message. `demoMode: true` means the local worker used a silent placeholder audio track and did not call a provider. Completed artifact metadata contains filename, `video/mp4` MIME type, byte size, duration, dimensions, SHA-256 checksum, and private WebVTT caption metadata. Storage object keys, signed URLs, and provider diagnostics are never included in this resource.
 
 ### 5.17 Get preview/download URL
 

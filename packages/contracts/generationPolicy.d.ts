@@ -20,6 +20,13 @@ export interface GenerationArtifactResource {
   width: number;
   height: number;
   checksumSha256: string;
+  captions: GenerationCaptionArtifactResource;
+}
+export interface GenerationCaptionArtifactResource {
+  fileName: string;
+  mimeType: 'text/vtt';
+  byteSize: number;
+  checksumSha256: string;
 }
 export interface GenerationErrorResource {
   code: GenerationErrorCode;
@@ -36,6 +43,7 @@ export interface GenerationResource {
   progressPercent: number;
   attemptCount: number;
   retryable: boolean;
+  demoMode: boolean;
   artifact: GenerationArtifactResource | null;
   error: GenerationErrorResource | null;
   createdAt: string;

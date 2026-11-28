@@ -34,14 +34,16 @@ users/{uid}
     reviews/{reviewId}
     plans/{planId}
     generations/{generationId}
-    idempotencyKeys/{keyHash}
+    generationIdempotency/{keyHash}
     planRequests/{briefVersionId}
     planVersionCounters/{briefVersionId}
     usageEvents/{usageEventId}
-  monthlyUsage/{yyyyMM}
+  generationMonthlyUsage/{yyyy-MM}
   reviewDailyUsage/{yyyy-MM-dd}
   projectDeletionJobs/{projectId}
   planDailyUsage/{yyyy-MM-dd}
+generationQueue/{generationId}
+generationLookup/{generationId}
 ```
 
 Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
@@ -285,13 +287,15 @@ One requested output artifact and its durable pipeline status. A retry remains o
 | `progressPercent` | number | Yes | Approximate UI hint from 0–100. |
 | `attemptCount` | number | Yes | Integer from 0 to 3; shared `generationLimits.maxAttempts` is the current bound. |
 | `workerStartedAt` | Timestamp/null | No | Last attempt start. |
-| `heartbeatAt` | Timestamp/null | No | Used to detect stuck jobs. |
-| `idempotencyKeyHash` | string | Yes | Hash only; raw key is not stored. |
-| `requestHash` | string | Yes | Conflicting reuse of an idempotency key is rejected. |
 | `artifact` | map/null | No | Internal storage key and verified media metadata; null until uploaded. Never return the object key in an API resource. |
-| `usageSummary` | map | Yes | Aggregate token, TTS character, render-time and estimated/actual cost values. |
-| `safeErrorCode` | string/null | On failure | Allowlisted by `generationErrorCodes`; map to fixed user-safe message. |
-| `failedStage` | string/null | On failure | Must be a non-queued, non-complete stage. |
+| `usageSummary` | map | Yes | `narrationCharacterCount`, measured `narrationDurationSeconds`, and `renderDurationMs`; provider cost ledger is a later step. |
+| `error` | map/null | On failure | `{code, failedStage, retryable}` only; the API maps code to fixed safe message. |
+| `demoMode` | boolean | Yes | Local fake output indicator; fake audio is silent and makes no provider call. |
+| `outputProfile` | map | Yes | Current prototype output is MP4, 1280×720, 24fps; revise after Phase 5 measurement. |
+| `usageMonth` | string | Yes | UTC `YYYY-MM` quota bucket for reservation settlement. |
+| `workerLeaseId` | string/null | While processing | Random internal lease token; never returned by API. |
+| `leaseUntil` | Timestamp/null | While processing | Allows recovery of a worker that stopped processing. |
+| `terminalFailure` | boolean | Yes | Whether this generation has finished unsuccessfully. |
 | `retryable` | boolean | Yes | Whether the same approved generation may be retried by policy. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 | `updatedAt` | Timestamp | Yes | Server timestamp. |
@@ -310,24 +314,31 @@ Artifact sub-map before deletion:
   "videoCodec": "h264",
   "audioCodec": "aac",
   "checksumSha256": "...",
+  "captions": {
+    "objectKey": "private/{uid}/{projectId}/{generationId}/captions.vtt",
+    "mimeType": "text/vtt",
+    "byteSize": 1024,
+    "checksumSha256": "..."
+  },
   "expiresAt": "Timestamp"
 }
 ```
 
 The public `GenerationResource` deliberately omits `objectKey`, signed URLs, provider diagnostics, and internal worker lease fields. It exposes only file name, MIME type, byte size, duration, dimensions, and SHA-256 checksum after verification. The strict runtime parser and TypeScript types live in `packages/contracts/generationPolicy.js` and `.d.ts`; keep the API response aligned with this shared contract.
 
+The transactional outbox is `generationQueue/{generationId}` and contains only `projectId`, `generationId`, dispatch state/timestamps, and retry scheduling fields. The task HTTP body contains only the two IDs. `generationLookup/{generationId}` maps an opaque generation ID back to its owner-scoped path for the worker and is server-only. Per-project request keys live at `generationIdempotency/{sha256(key)}`; raw keys are never stored. Each idempotency mapping stores `requestHash`, `generationId`, and `createdAt`; the hash covers plan ID, approved hash, and the fixed output profile. `generationMonthlyUsage/{yyyy-MM}` reserves at request time and settles once on ready or terminal failure; the current API cap is ten accepted attempts per user-month.
+
 On separate video deletion, remove the object, set `artifact` to a minimal tombstone `{deletedAt, deletionReason}`, and set `status` to `artifact_deleted`. Keep the plan and generation history unless the user deletes the entire project.
 
-### 4.7 `projects/{projectId}/idempotencyKeys/{keyHash}`
+### 4.7 `projects/{projectId}/generationIdempotency/{keyHash}`
 
 Maps an idempotency key to the first accepted generation. This makes duplicate submit behavior deterministic without querying a growing set of generation documents.
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `requestHash` | string | Yes | Hash of plan ID, plan hash, voice, language, and generation settings. |
+| `requestHash` | string | Yes | Hash of plan ID, plan hash, and fixed output profile. |
 | `generationId` | string | Yes | ID of the original generation. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
-| `expiresAt` | Timestamp | Yes | Cleanup/TTL candidate after a chosen idempotency window. |
 
 Creating the mapping and generation record must occur in one transaction. Reuse with the same request returns the existing generation; reuse with a different request is a conflict.
 

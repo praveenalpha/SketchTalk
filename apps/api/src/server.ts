@@ -12,6 +12,7 @@ import { registerRenameProjectRoute } from './projects/renameProject.js';
 import { registerUpdateBriefRoute } from './projects/updateBrief.js';
 import { registerReviewRoutes } from './reviews/reviewRoutes.js';
 import { registerPlanRoutes } from './plans/planRoutes.js';
+import { registerGenerationRoutes } from './generations/generationRoutes.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -80,7 +81,7 @@ export function buildServer(): FastifyInstance {
       return reply
         .code(204)
         .header('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
-        .header('access-control-allow-headers', 'Authorization, Content-Type')
+        .header('access-control-allow-headers', 'Authorization, Content-Type, Idempotency-Key')
         .send();
     }
 
@@ -117,6 +118,7 @@ export function buildServer(): FastifyInstance {
   registerUpdateBriefRoute(app);
   registerReviewRoutes(app);
   registerPlanRoutes(app);
+  registerGenerationRoutes(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
