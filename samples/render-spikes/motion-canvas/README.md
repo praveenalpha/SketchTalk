@@ -26,4 +26,4 @@ The prototype uses hand-authored typed scene code as a renderer study. It is not
 
 ## Dependency review
 
-The initial isolated install reported one moderate and one high dependency advisory. `npm audit` could not reach the npm advisory endpoint in this environment, so the findings could not be identified or triaged. Treat this as a feasibility spike only; before adopting it in the product, restore registry access, review the exact dependency tree/advisories, and update or document any accepted risk.
+The initial Vite 5 dependency tree had moderate/high advisories. Updating to Vite 6.4.6 cleared the current npm audit (zero vulnerabilities). Motion Canvas's Vite plugin 3.17.2 declares a peer range of Vite 4 or 5, so this spike pins Vite 6 with `legacy-peer-deps=true`; the production bundle builds, but the editor preview/export still needs a browser check. Do not adopt this combination in the product until that interaction is verified or the plugin publishes Vite 6 support.
