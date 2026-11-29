@@ -276,7 +276,7 @@ Suggested scene map:
 }
 ```
 
-Scene schema version 1 is defined by `@sketchtalk/contracts/scenePolicy`; the shared parser normalizes and rejects untrusted visual objects. Supported visual types are `title_card`, `concept_map`, `process_flow`, and `array_search`. Limits are: title 80 Unicode code points, subtitle 160, diagram label 48, up to 8 concept nodes and 10 links, 6 flow steps, 12 array items, and 3 array pointers. IDs must be unique within a concept map; connections must reference existing nodes; array indexes must be unique and in range. Never store or execute model-generated HTML, JavaScript, CSS, raw SVG, shell strings, or arbitrary URLs. The plan API will separately validate scene count, narration/caption text, order, and total durations.
+Scene schema version 1 is defined by `@sketchtalk/contracts/scenePolicy`; the shared parser normalizes and rejects untrusted visual objects. Supported visual types are `title_card`, `concept_map`, `process_flow`, `array_search`, and `story_scene`. Limits are: title 80 Unicode code points, subtitle 160, diagram label 48, up to 8 concept nodes and 10 links, 6 flow steps, 12 array items, 3 array pointers, and 2 story characters. Story environments, characters, emotions, actions, and props are enums rendered by built-in assets. IDs must be unique within a concept map; connections must reference existing nodes; array indexes must be unique and in range. Never store or execute model-generated HTML, JavaScript, CSS, raw SVG, shell strings, or arbitrary URLs. The plan API will separately validate scene count, narration/caption text, order, and total durations.
 
 ### 4.6 `projects/{projectId}/generations/{generationId}`
 

@@ -36,12 +36,30 @@ export class LocalMockPlanGenerator implements PlanGenerator {
         'Together they brighten the garden, learning that kindness can help two small lights shine farther.',
       ];
       return { output: makeScenes(input, parts, [
-        { type: 'title_card', title: 'Two Little Sparks', subtitle: 'A story about helping each other' },
-        { type: 'concept_map', title: 'A new friend', nodes: [{ id: 'lumi', label: 'Lumi' }, { id: 'milo', label: 'Milo' }], connections: [{ from: 'lumi', to: 'milo', label: 'meet' }], highlightNodeIds: ['lumi', 'milo'] },
-        { type: 'process_flow', title: 'Explore together', steps: ['Meet', 'Follow the stream', 'Share stories'], activeStepIndex: 1 },
-        { type: 'concept_map', title: 'The storm arrives', nodes: [{ id: 'wind', label: 'Wind' }, { id: 'stars', label: 'Scattered stars' }, { id: 'garden', label: 'Night garden' }], connections: [{ from: 'wind', to: 'stars', label: 'scatters' }, { from: 'stars', to: 'garden', label: 'across' }], highlightNodeIds: ['wind'] },
-        { type: 'concept_map', title: 'A shared glow', nodes: [{ id: 'milo', label: 'Milo shines' }, { id: 'lumi', label: 'Lumi glows again' }], connections: [{ from: 'milo', to: 'lumi', label: 'encourages' }], highlightNodeIds: ['lumi'] },
-        { type: 'title_card', title: 'Small lights, brighter together', subtitle: 'Kindness helps us shine' },
+        { type: 'story_scene', title: 'Two Little Sparks', environment: 'garden', action: 'meet', prop: 'star', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'worried' }, { type: 'firefly', name: 'Milo', emotion: 'kind' }] },
+        { type: 'story_scene', title: 'A new friend', environment: 'garden', action: 'meet', prop: 'flower', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'curious' }, { type: 'firefly', name: 'Milo', emotion: 'happy' }] },
+        { type: 'story_scene', title: 'Explore together', environment: 'pond', action: 'walk', prop: 'star', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'happy' }, { type: 'firefly', name: 'Milo', emotion: 'happy' }] },
+        { type: 'story_scene', title: 'The storm arrives', environment: 'garden', action: 'think', prop: 'star', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'worried' }, { type: 'firefly', name: 'Milo', emotion: 'brave' }] },
+        { type: 'story_scene', title: 'A shared glow', environment: 'garden', action: 'help', prop: 'flower', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'brave' }, { type: 'firefly', name: 'Milo', emotion: 'kind' }] },
+        { type: 'story_scene', title: 'Small lights, brighter together', environment: 'garden', action: 'celebrate', prop: 'star', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'happy' }, { type: 'firefly', name: 'Milo', emotion: 'happy' }] },
+      ]), usage: { inputTokens: null, outputTokens: null } };
+    }
+    if (/crow|pebble|water pot|thirsty bird/u.test(text)) {
+      const parts = [
+        'On a hot afternoon, a thirsty crow finds a pot with a little water at the bottom.',
+        'The crow stretches its beak, but the water is too low to reach.',
+        'Then the clever crow notices small pebbles scattered nearby.',
+        'One by one, the crow drops pebbles into the pot and the water slowly rises.',
+        'At last, the crow can reach the water and take a refreshing drink.',
+        'The crow flies away, reminding us to pause, look around, and try a clever idea.',
+      ];
+      return { output: makeScenes(input, parts, [
+        { type: 'story_scene', title: 'The thirsty crow', environment: 'garden', action: 'search', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'worried' }] },
+        { type: 'story_scene', title: 'The water is too low', environment: 'garden', action: 'think', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'curious' }] },
+        { type: 'story_scene', title: 'A clever idea', environment: 'garden', action: 'discover', prop: 'pebble', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
+        { type: 'story_scene', title: 'Pebbles raise the water', environment: 'garden', action: 'pour', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'brave' }] },
+        { type: 'story_scene', title: 'A refreshing drink', environment: 'garden', action: 'celebrate', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
+        { type: 'story_scene', title: 'Think, then try', environment: 'forest', action: 'celebrate', prop: 'star', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
       ]), usage: { inputTokens: null, outputTokens: null } };
     }
     if (/binary search|sorted array|sorted list/u.test(text)) {

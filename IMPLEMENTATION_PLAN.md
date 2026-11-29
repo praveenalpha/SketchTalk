@@ -194,7 +194,7 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 
 **Step 11.4 implementation:** Added a narration editor and a server-derived estimate at 130 words per minute. A broad mismatch tolerance now surfaces an explicit acknowledgement checkbox and the API enforces it before approval; it is not a render guarantee.
 
-**Step 11.5 implementation:** Added scene cards for narration, caption, duration, and visual cues. Editors expose the applicable schema fields for title cards, concept maps, process flows, and array searches; server validation remains authoritative.
+**Step 11.5 implementation:** Added scene cards for narration, caption, duration, and visual cues. Editors expose the applicable schema fields for title cards, concept maps, process flows, array searches, and allowlisted story illustrations; server validation remains authoritative.
 
 **Step 11.6 implementation:** Added labeled move-up/move-down buttons for every scene, with disabled boundary states. Reordering changes contiguous order values and is persisted by saving a plan revision.
 
@@ -263,6 +263,17 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 - [x] **15.4 Add product funnel events.** Measure project creation, completed review, approval, successful render, download, and video rating/category without storing descriptions or free text.
 - [ ] **15.5 Run a small private beta.** Review quality, failure, time-to-video, and per-video cost before increasing capacity.
 - [ ] **15.6 Complete launch readiness review.** A release checklist and rollback process are prepared; final review requires deployed environment evidence, provider/renderer decisions, accessibility review, beta results, and release-owner sign-off.
+
+### Hybrid video quality — implementation started
+
+- [x] Add a safe, structured story-scene visual with allowlisted environments, character types, emotions, actions, and props. No model-generated markup or scripts are accepted.
+- [x] Add built-in vector cartoon characters and scene art, plus editable story-scene fields in the plan review UI. This first pass uses no image/video generation API.
+- [x] Animate scene elements during rendering and report render progress after each scene; preserve narration, captions, private artifact handling, and MP4 verification.
+- [ ] Generate and inspect a story and a technical explainer through the local Firebase/API/worker stack. Browser and runtime checks remain open.
+- [ ] Expand the reusable art/action library and decide whether optional image generation would add enough value to justify its cost and consistency tradeoffs.
+- [ ] Benchmark render latency, output size, and memory before adopting the animation renderer for production capacity.
+
+The current increment extends the existing SVG/Resvg/FFmpeg worker renderer and adds a playful vector illustration path. Motion Canvas remains an isolated feasibility spike; a final renderer choice and any paid artwork/video provider remain open until comparable output and worker benchmarks are reviewed.
 
 ## Decisions intentionally left open
 

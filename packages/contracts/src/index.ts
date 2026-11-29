@@ -38,6 +38,11 @@ export {
   sceneSchemaVersion,
   sceneVisualLimits,
   sceneVisualTypes,
+  storyActionIds,
+  storyCharacterIds,
+  storyEmotionIds,
+  storyEnvironmentIds,
+  storyPropIds,
 } from '../scenePolicy.js';
 export {
   estimateNarrationDurationSeconds,
@@ -65,6 +70,7 @@ export type {
   PlanScene,
   SceneVisual,
   SceneVisualType,
+  StorySceneVisual,
   TitleCardVisual,
 } from '../scenePolicy.js';
 export type {

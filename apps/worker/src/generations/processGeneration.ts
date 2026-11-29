@@ -27,6 +27,7 @@ const firestore = getFirestore();
 const outputWidth = 1280;
 const outputHeight = 720;
 const outputFrameRate = 24;
+const sceneAnimationFrameRate = 12;
 const leaseDurationMs = 20 * 60_000;
 
 export type GenerationTask = { projectId: string; generationId: string };
@@ -420,19 +421,33 @@ async function claimTask(task: GenerationTask): Promise<Claim | null> {
   return result.claim;
 }
 
-async function buildVideo(directory: string, scenes: PlanScene[], audioPaths: string[], durations: number[], captionsPath: string, outputPath: string): Promise<void> {
+async function buildVideo(
+  directory: string,
+  scenes: PlanScene[],
+  audioPaths: string[],
+  durations: number[],
+  captionsPath: string,
+  outputPath: string,
+  onSceneRendered: (completedScenes: number) => Promise<void>,
+): Promise<void> {
   const filterParts: string[] = [];
   const concatInputs: string[] = [];
   const args: string[] = ['-hide_banner', '-loglevel', 'error'];
   for (let index = 0; index < scenes.length; index += 1) {
-    const frameCount = Math.ceil(durations[index]! * outputFrameRate);
-    const scenePath = join(directory, `scene-${String(index + 1).padStart(2, '0')}.png`);
-    await writeFile(scenePath, renderScenePng(scenes[index]!));
-    args.push('-loop', '1', '-framerate', '1', '-t', String(durations[index]), '-i', scenePath, '-i', audioPaths[index]!);
-    filterParts.push(`[${index * 2}:v]zoompan=z='min(zoom+0.0004,1.04)':d=${outputFrameRate}:s=${outputWidth}x${outputHeight}:fps=${outputFrameRate},setsar=1,format=yuv420p[v${index}]`);
+    const frameCount = Math.max(2, Math.ceil(durations[index]! * sceneAnimationFrameRate));
+    if (frameCount > generationLimits.maxArtifactDurationSeconds * sceneAnimationFrameRate) throw new Error('render_duration_invalid');
+    const scenePrefix = `scene-${String(index + 1).padStart(2, '0')}`;
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      const progress = frame / (frameCount - 1);
+      const framePath = join(directory, `${scenePrefix}-${String(frame + 1).padStart(4, '0')}.png`);
+      await writeFile(framePath, renderScenePng(scenes[index]!, progress));
+    }
+    const scenePattern = join(directory, `${scenePrefix}-%04d.png`);
+    args.push('-framerate', String(sceneAnimationFrameRate), '-start_number', '1', '-i', scenePattern, '-i', audioPaths[index]!);
+    filterParts.push(`[${index * 2}:v]fps=${outputFrameRate},setsar=1,format=yuv420p[v${index}]`);
     filterParts.push(`[${index * 2 + 1}:a]apad,atrim=duration=${durations[index]}[a${index}]`);
     concatInputs.push(`[v${index}][a${index}]`);
-    if (frameCount < 1) throw new Error('render_duration_invalid');
+    await onSceneRendered(index + 1);
   }
   const captionFilterPath = captionsPath.replace(/\\/gu, '\\\\').replace(/:/gu, '\\:').replace(/'/gu, "\\'");
   filterParts.push(`${concatInputs.join('')}concat=n=${scenes.length}:v=1:a=1[v][a]`);
@@ -571,7 +586,8 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
     await updateStage(generationRef, claim.leaseId, stage, 50, usageSummary);
     const outputPath = join(directory, 'output.mp4');
     const renderStart = Date.now();
-    await buildVideo(directory, claim.planScenes, audioResults.map((result) => result.path), videoDurations, captionsPath, outputPath);
+    await buildVideo(directory, claim.planScenes, audioResults.map((result) => result.path), videoDurations, captionsPath, outputPath,
+      async (completedScenes) => updateStage(generationRef, claim.leaseId, stage, 50 + Math.round(completedScenes / claim.planScenes.length * 25), usageSummary));
     usageSummary.renderDurationMs = Date.now() - renderStart;
 
     stage = 'assembling';

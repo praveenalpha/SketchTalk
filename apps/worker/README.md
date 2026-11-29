@@ -28,7 +28,7 @@ The R2 adapter checks per-object errors returned by `DeleteObjects`; a partial d
 
 ## Local fake generation
 
-The local fake mode produces a deterministic MP4 with validated diagram templates, zoom motion, timed/burned captions, and a silent audio placeholder. It makes no TTS/provider request and sets `demoMode: true`. Files remain private under `generation-output/` (ignored by Git).
+The local fake mode produces a deterministic MP4 from validated, allowlisted SVG scene data. Scene components animate into place; story scenes use built-in cartoon vector characters, environments, and props. The renderer samples scene motion at 12 fps, encodes at 24 fps, and records scene render progress. Local output still uses a silent audio placeholder: it makes no TTS or image/video-provider request and sets `demoMode: true`. Files remain private under `generation-output/` (ignored by Git).
 
 ```sh
 npm run dev:generation-worker

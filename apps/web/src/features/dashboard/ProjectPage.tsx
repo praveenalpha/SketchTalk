@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
 import type { PlanResource } from '@sketchtalk/contracts/planPolicy';
 import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
-import type { PlanScene, SceneVisual } from '@sketchtalk/contracts/scenePolicy';
+import { storyActionIds, storyCharacterIds, storyEmotionIds, storyEnvironmentIds, storyPropIds, type PlanScene, type SceneVisual, type StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import { estimateNarrationDurationSeconds, isNarrationTimingMismatch } from '@sketchtalk/contracts/planPolicy';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
@@ -795,6 +795,34 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                             updateScene(scene.sceneId, (current) => current.visual.type === 'array_search' ? ({ ...current, visual: { ...current.visual, highlightIndexes: indexes } }) : current);
                           }} />
                           <p className="project-plan-estimate">Pointers: {scene.visual.pointers.map((pointer) => `${pointer.label} at ${pointer.index}`).join(' · ') || 'None'}</p>
+                        </>}
+                        {scene.visual.type === 'story_scene' && <>
+                          <p className="project-plan-estimate">Animated story illustration. Characters and objects use SketchTalk’s built-in vector art; no image-generation service is called.</p>
+                          <label htmlFor={`scene-environment-${scene.sceneId}`}>Setting</label>
+                          <select id={`scene-environment-${scene.sceneId}`} value={scene.visual.environment} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, environment: event.target.value as StorySceneVisual['environment'] } }) : current)}>
+                            {storyEnvironmentIds.map((environment) => <option key={environment} value={environment}>{environment}</option>)}
+                          </select>
+                          <label htmlFor={`scene-action-${scene.sceneId}`}>Scene action</label>
+                          <select id={`scene-action-${scene.sceneId}`} value={scene.visual.action} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, action: event.target.value as StorySceneVisual['action'] } }) : current)}>
+                            {storyActionIds.map((action) => <option key={action} value={action}>{action}</option>)}
+                          </select>
+                          <label htmlFor={`scene-prop-${scene.sceneId}`}>Main object</label>
+                          <select id={`scene-prop-${scene.sceneId}`} value={scene.visual.prop} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, prop: event.target.value as StorySceneVisual['prop'] } }) : current)}>
+                            {storyPropIds.map((prop) => <option key={prop} value={prop}>{prop}</option>)}
+                          </select>
+                          {scene.visual.characters.map((character, characterIndex) => <div className="project-scene-character" key={`${scene.sceneId}-${characterIndex}`}>
+                            <strong>Character {characterIndex + 1}</strong>
+                            <label htmlFor={`scene-character-name-${scene.sceneId}-${characterIndex}`}>Name</label>
+                            <input id={`scene-character-name-${scene.sceneId}-${characterIndex}`} value={character.name} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, characters: current.visual.characters.map((entry, entryIndex) => entryIndex === characterIndex ? { ...entry, name: event.target.value } : entry) } }) : current)} />
+                            <label htmlFor={`scene-character-type-${scene.sceneId}-${characterIndex}`}>Character style</label>
+                            <select id={`scene-character-type-${scene.sceneId}-${characterIndex}`} value={character.type} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, characters: current.visual.characters.map((entry, entryIndex) => entryIndex === characterIndex ? { ...entry, type: event.target.value as StorySceneVisual['characters'][number]['type'] } : entry) } }) : current)}>
+                              {storyCharacterIds.map((type) => <option key={type} value={type}>{type}</option>)}
+                            </select>
+                            <label htmlFor={`scene-character-emotion-${scene.sceneId}-${characterIndex}`}>Expression</label>
+                            <select id={`scene-character-emotion-${scene.sceneId}-${characterIndex}`} value={character.emotion} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, characters: current.visual.characters.map((entry, entryIndex) => entryIndex === characterIndex ? { ...entry, emotion: event.target.value as StorySceneVisual['characters'][number]['emotion'] } : entry) } }) : current)}>
+                              {storyEmotionIds.map((emotion) => <option key={emotion} value={emotion}>{emotion}</option>)}
+                            </select>
+                          </div>)}
                         </>}
                       </li>
                     ))}

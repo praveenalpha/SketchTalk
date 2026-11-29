@@ -243,6 +243,8 @@
 .project-plan-editor h3 { margin: 18px 0 0; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 20px; font-weight: 400; }
 .project-scene-list { display: grid; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; counter-reset: scenes; }
 .project-scene-card { display: grid; gap: 8px; padding: 17px; border: 1px solid #e8e5dc; border-radius: 16px; background: #fff; }
+.project-scene-character { display: grid; gap: 9px; padding: 13px; border: 1px solid #e7ebf1; border-radius: 14px; background: #fbfcff; }
+.project-scene-character strong { color: var(--ink); }
 .project-scene-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .project-scene-card-heading h4 { margin: 0; color: var(--ink); font-size: 14px; }
 .project-scene-order-actions { display: flex; gap: 6px; }

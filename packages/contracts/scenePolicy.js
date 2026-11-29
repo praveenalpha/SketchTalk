@@ -5,7 +5,14 @@ export const sceneVisualTypes = Object.freeze([
   'concept_map',
   'process_flow',
   'array_search',
+  'story_scene',
 ]);
+
+export const storyEnvironmentIds = Object.freeze(['forest', 'garden', 'pond', 'classroom', 'space']);
+export const storyCharacterIds = Object.freeze(['squirrel', 'crow', 'firefly', 'child', 'robot']);
+export const storyEmotionIds = Object.freeze(['curious', 'worried', 'happy', 'brave', 'kind']);
+export const storyActionIds = Object.freeze(['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour']);
+export const storyPropIds = Object.freeze(['none', 'acorn', 'pot', 'pebble', 'book', 'flower', 'star']);
 
 export const sceneVisualLimits = Object.freeze({
   titleCodePoints: 80,
@@ -16,6 +23,7 @@ export const sceneVisualLimits = Object.freeze({
   flowStepCount: 6,
   arrayItemCount: 12,
   pointerCount: 3,
+  storyCharacterCount: 2,
   sceneCount: 12,
   sceneNarrationCodePoints: 1600,
   captionCodePoints: 300,
@@ -156,6 +164,27 @@ function parseArraySearch(input) {
   return { type: 'array_search', title, items, highlightIndexes, pointers };
 }
 
+function parseStoryScene(input) {
+  const allowed = new Set(['type', 'title', 'environment', 'action', 'prop', 'characters']);
+  if (!hasOnlyKeys(input, allowed)) throw new SceneSchemaError('Story scene contains an unsupported field.');
+  const title = text(input.title, 'title', sceneVisualLimits.titleCodePoints);
+  if (!storyEnvironmentIds.includes(input.environment)) throw new SceneSchemaError('Story environment is unsupported.');
+  if (!storyActionIds.includes(input.action)) throw new SceneSchemaError('Story action is unsupported.');
+  if (!storyPropIds.includes(input.prop)) throw new SceneSchemaError('Story prop is unsupported.');
+  if (!Array.isArray(input.characters) || input.characters.length < 1 || input.characters.length > sceneVisualLimits.storyCharacterCount) {
+    throw new SceneSchemaError(`characters must contain 1–${sceneVisualLimits.storyCharacterCount} items.`);
+  }
+  const characters = input.characters.map((character) => {
+    if (!isRecord(character) || !hasOnlyKeys(character, new Set(['type', 'name', 'emotion']))) {
+      throw new SceneSchemaError('Each story character contains an unsupported field.');
+    }
+    if (!storyCharacterIds.includes(character.type)) throw new SceneSchemaError('Story character type is unsupported.');
+    if (!storyEmotionIds.includes(character.emotion)) throw new SceneSchemaError('Story emotion is unsupported.');
+    return { type: character.type, name: text(character.name, 'character name', 24), emotion: character.emotion };
+  });
+  return { type: 'story_scene', title, environment: input.environment, action: input.action, prop: input.prop, characters };
+}
+
 /** Validate and normalize an untrusted version-1 declarative scene visual. */
 export function parseSceneVisual(input) {
   if (!isRecord(input) || typeof input.type !== 'string' || !sceneVisualTypes.includes(input.type)) {
@@ -164,7 +193,8 @@ export function parseSceneVisual(input) {
   if (input.type === 'title_card') return parseTitleCard(input);
   if (input.type === 'concept_map') return parseConceptMap(input);
   if (input.type === 'process_flow') return parseProcessFlow(input);
-  return parseArraySearch(input);
+  if (input.type === 'array_search') return parseArraySearch(input);
+  return parseStoryScene(input);
 }
 
 /** Validate one ordered scene record; scene durations are whole seconds. */
