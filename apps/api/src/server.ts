@@ -55,6 +55,8 @@ async function getAccountProfileState(uid: string): Promise<unknown> {
 
 export function buildServer(): FastifyInstance {
   const app = Fastify({
+    // Media tokens are intentionally longer than Fastify's 100-character default.
+    routerOptions: { maxParamLength: 1024 },
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
       redact: {

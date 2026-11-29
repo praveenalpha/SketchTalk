@@ -84,7 +84,14 @@ class S3PrivateArtifactStorage implements PrivateArtifactStorage {
     do {
       const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: continuationToken }));
       const objects = (listed.Contents ?? []).flatMap((object) => object.Key ? [{ Key: object.Key }] : []);
-      if (objects.length > 0) await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: objects, Quiet: true } }));
+      if (objects.length > 0) {
+        const response = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: objects, Quiet: true } }));
+        if (response.Errors?.length) {
+          // DeleteObjects may succeed at the HTTP layer while failing individual keys.
+          // Throwing keeps the durable cleanup job pending so a later sweep retries leftovers.
+          throw new Error('private_object_delete_incomplete');
+        }
+      }
       continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
     } while (continuationToken);
   }

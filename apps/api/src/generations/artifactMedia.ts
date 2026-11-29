@@ -16,6 +16,9 @@ const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
 const generationIdPattern = /^gen_[A-Za-z0-9_-]{16}$/u;
 const mediaTokenTtlSeconds = 5 * 60;
 const localDevSecret = 'sketchtalk-local-media-signing-secret-change-before-production';
+const isLocalFirestoreEmulator = /^(?:127\.0\.0\.1|localhost):\d+$/u.test(process.env.FIRESTORE_EMULATOR_HOST ?? '');
+const isLocalEnvironment = process.env.NODE_ENV === 'test'
+  || (process.env.NODE_ENV === 'development' && isLocalFirestoreEmulator);
 const s3Client = new S3Client({
   region: 'auto',
   endpoint: process.env.R2_ENDPOINT,
@@ -29,7 +32,7 @@ function notFound(): ApiError { return new ApiError(404, 'not_found', 'Not Found
 function getSigningSecret(): string {
   const secret = process.env.GENERATION_MEDIA_SIGNING_SECRET;
   if (secret && Buffer.byteLength(secret) >= 32) return secret;
-  if (process.env.NODE_ENV !== 'production') return localDevSecret;
+  if (isLocalEnvironment) return localDevSecret;
   throw new ApiError(503, 'media_unavailable', 'Media unavailable', 'Media delivery is not configured.');
 }
 function sign(value: string, secret: string): string { return createHmac('sha256', secret).update(value).digest('base64url'); }
@@ -146,14 +149,14 @@ export function registerArtifactMediaRoutes(app: FastifyInstance): void {
       if (!projectSnapshot.exists || projectSnapshot.get('isDeleted') !== false || accountSnapshot.get('accountState') === 'deletion_requested'
         || !generationSnapshot.exists || generationSnapshot.get('ownerUid') !== user.uid || generationSnapshot.get('status') !== 'ready'
         || !artifact || typeof artifact.fileName !== 'string') throw notFound();
-      if (!process.env.PUBLIC_API_BASE_URL && process.env.NODE_ENV === 'production') {
+      if (!process.env.PUBLIC_API_BASE_URL && !isLocalEnvironment) {
         throw new ApiError(503, 'media_unavailable', 'Media unavailable', 'Media delivery is not configured.');
       }
       const exp = Math.floor(Date.now() / 1000) + mediaTokenTtlSeconds;
       const media = issueMediaToken({ uid: user.uid, projectId, generationId, media: 'video', purpose: body.purpose, exp });
       const captions = issueMediaToken({ uid: user.uid, projectId, generationId, media: 'captions', purpose: 'captions', exp });
       const baseUrl = process.env.PUBLIC_API_BASE_URL?.replace(/\/+$/u, '')
-        ?? (process.env.NODE_ENV === 'production' ? '' : 'http://127.0.0.1:8081');
+        ?? (isLocalEnvironment ? 'http://127.0.0.1:8081' : '');
       return reply.code(200).send({
         url: `${baseUrl}/media/${media}`,
         captionsUrl: `${baseUrl}/media/${captions}`,
@@ -203,7 +206,8 @@ export function registerArtifactMediaRoutes(app: FastifyInstance): void {
       if (data.contentLength !== undefined) reply.header('content-length', data.contentLength);
       if (data.contentRange) reply.header('content-range', data.contentRange);
       return reply.send(data.stream);
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'media_unavailable') throw error;
       return reply.code(404).type('application/problem+json').send({ type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found', detail: 'The requested media was not found or has expired.' });
     }
   });

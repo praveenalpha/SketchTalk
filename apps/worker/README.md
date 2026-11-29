@@ -24,6 +24,8 @@ npm run cleanup:deleted-accounts --workspace @sketchtalk/worker
 
 Ready artifacts expire 30 days after upload. Expiry first hides the artifact and enqueues idempotent private-prefix removal. The media cleanup job also removes stale local temp directories older than 24 hours. Account deletion waits through a 30-day cancellation window, then removes private media and server-only queue records, recursively deletes the owner's Firestore tree, and deletes Firebase Auth last. Storage/Firestore/Auth failures are retried with bounded backoff. `cleanup:deleted-projects` handles the separate 30-day project recovery window.
 
+The R2 adapter checks per-object errors returned by `DeleteObjects`; a partial delete throws so the cleanup job remains retryable. Do not treat an HTTP-successful bulk-delete response as proof that every object was removed.
+
 ## Local fake generation
 
 The local fake mode produces a deterministic MP4 with validated diagram templates, zoom motion, timed/burned captions, and a silent audio placeholder. It makes no TTS/provider request and sets `demoMode: true`. Files remain private under `generation-output/` (ignored by Git).
