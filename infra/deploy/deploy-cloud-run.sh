@@ -3,7 +3,7 @@ set -euo pipefail
 
 environment="${1:-}"
 if [[ "$environment" != "staging" && "$environment" != "production" ]]; then
-  echo "Usage: GCP_PROJECT_ID=... API_BASE_URL=... WEB_ORIGIN=... API_SERVICE_ACCOUNT=... WORKER_SERVICE_ACCOUNT=... TASK_SERVICE_ACCOUNT=... SCHEDULER_SERVICE_ACCOUNT=... API_SECRET_BINDINGS=... WORKER_SECRET_BINDINGS=... $0 <staging|production>" >&2
+  echo "Usage: GCP_PROJECT_ID=... API_BASE_URL=... WEB_ORIGIN=... API_SERVICE_ACCOUNT=... WORKER_SERVICE_ACCOUNT=... TASK_SERVICE_ACCOUNT=... SCHEDULER_SERVICE_ACCOUNT=... API_SECRET_BINDINGS=... WORKER_SECRET_BINDINGS=... [STAGING_GENERATION_MODE=local-fake|provider] $0 <staging|production>" >&2
   exit 2
 fi
 
@@ -11,6 +11,16 @@ required=(GCP_PROJECT_ID API_BASE_URL WEB_ORIGIN API_SERVICE_ACCOUNT WORKER_SERV
 for name in "${required[@]}"; do
   if [[ -z "${!name:-}" ]]; then echo "Required environment variable is missing: $name" >&2; exit 2; fi
 done
+
+staging_generation_mode="${STAGING_GENERATION_MODE:-}"
+if [[ "$environment" == "production" && -n "$staging_generation_mode" ]]; then
+  echo "STAGING_GENERATION_MODE is only valid for a staging deployment." >&2
+  exit 2
+fi
+if [[ -n "$staging_generation_mode" && "$staging_generation_mode" != "local-fake" && "$staging_generation_mode" != "provider" ]]; then
+  echo "STAGING_GENERATION_MODE must be local-fake or provider." >&2
+  exit 2
+fi
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 region="${GCP_REGION:-asia-south1}"
@@ -48,6 +58,30 @@ sed \
   -e "s|sketchtalk-tasks@${environment}.iam.gserviceaccount.com|$TASK_SERVICE_ACCOUNT|g" \
   -e "s|sketchtalk-tasks@sketchtalk-${environment}.iam.gserviceaccount.com|$TASK_SERVICE_ACCOUNT|g" \
   "$api_template" > "$api_env"
+
+if [[ -n "$staging_generation_mode" ]]; then
+  sed -i.bak "s|^GENERATION_MODE:.*$|GENERATION_MODE: $staging_generation_mode|" "$api_env" "$worker_env"
+  rm -f "$api_env.bak" "$worker_env.bak"
+fi
+
+if [[ "$environment" == "staging" && "$staging_generation_mode" == "provider" ]]; then
+  for config in "$api_env" "$worker_env"; do
+    if ! grep -Eq '^GENERATION_PAID_SERVICES_CONFIRMED: "?true"?$' "$config"; then
+      echo "Provider staging requires GENERATION_PAID_SERVICES_CONFIRMED: \"true\" in both private env files." >&2
+      exit 2
+    fi
+    if ! grep -Eq '^GENERATION_TTS_PROVIDER: (google|elevenlabs)$' "$config"; then
+      echo "Provider staging requires an explicit Google or ElevenLabs provider in both private env files." >&2
+      exit 2
+    fi
+  done
+  for key in GENERATION_TTS_COST_PER_1000_CHARS_USD GENERATION_PER_USER_MONTHLY_SPEND_CAP_USD GENERATION_GLOBAL_MONTHLY_SPEND_CAP_USD GENERATION_MAX_ESTIMATED_COST_PER_VIDEO_USD; do
+    if ! grep -Eq "^${key}: ['\"]?[0-9]+([.][0-9]+)?['\"]?$" "$api_env"; then
+      echo "Provider staging requires a reviewed numeric $key in the API env file." >&2
+      exit 2
+    fi
+  done
+fi
 
 registry="${region}-docker.pkg.dev/${GCP_PROJECT_ID}/sketchtalk"
 api_image="${registry}/api:${tag}"

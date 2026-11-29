@@ -1,6 +1,6 @@
 locals {
   operational_filters = {
-    generation_failures = "severity >= WARNING AND jsonPayload.event = \"generation_failed\""
+    generation_failures = "severity >= WARNING AND jsonPayload.event =~ \"^(generation_failed|generation_task_failed)$\""
     queue_or_cleanup    = "severity >= WARNING AND jsonPayload.event =~ \"^(generation_outbox_dispatch|media_artifact_cleanup|project_deletion_cleanup|account_deletion_cleanup)$\""
     spend_threshold     = "jsonPayload.event = \"generation_spend_threshold\" AND severity >= WARNING"
     api_errors          = "severity >= ERROR AND jsonPayload.event = \"api_request_failed\""

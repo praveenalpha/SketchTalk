@@ -208,9 +208,9 @@ export function registerArtifactMediaRoutes(app: FastifyInstance): void {
       if (data.contentRange) reply.header('content-range', data.contentRange);
       if (isVideo && claims.purpose === 'download') {
         reply.raw.once('finish', () => {
-          if (reply.raw.statusCode >= 200 && reply.raw.statusCode < 300) {
+          if (reply.raw.statusCode === 200) {
             void recordProductEvent(getFirebaseAdminFirestore(), request.log, 'video_downloaded', claims.uid, claims.projectId, {
-              bytesTransferred: data.contentLength ?? mediaSize,
+              bytesTransferred: mediaSize,
             }, claims.generationId);
           }
         });
