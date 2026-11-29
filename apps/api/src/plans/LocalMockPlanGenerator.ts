@@ -26,7 +26,7 @@ export class LocalMockPlanGenerator implements PlanGenerator {
 
   async generate(input: PlanGenerationInput) {
     const text = input.description.toLowerCase();
-    if (/firefl|love stor|romance|garden/u.test(text)) {
+    if (!/crow|pebble|water pot|thirsty bird/u.test(text) && /firefl|love stor|romance|garden/u.test(text)) {
       const parts = [
         'At night, in a quiet garden, Lumi the firefly worries that her little light is too shy to be seen.',
         'Milo appears nearby, and the two fireflies discover that the garden feels warmer when they glow together.',
