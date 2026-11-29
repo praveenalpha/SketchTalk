@@ -31,11 +31,10 @@ The R2 adapter checks per-object errors returned by `DeleteObjects`; a partial d
 The local fake mode produces a deterministic MP4 with validated diagram templates, zoom motion, timed/burned captions, and a silent audio placeholder. It makes no TTS/provider request and sets `demoMode: true`. Files remain private under `generation-output/` (ignored by Git).
 
 ```sh
-npm run build --workspace @sketchtalk/worker
-npm run generation-worker:local --workspace @sketchtalk/worker
+npm run dev:generation-worker
 ```
 
-Start the Firebase Auth/Firestore emulators, API, and web app in separate terminals. Set `GENERATION_MODE=local-fake`, `FIREBASE_PROJECT_ID=demo-sketchtalk-local`, and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` in the ignored worker environment. The worker polls the outbox and revalidates the approved plan/hash before claiming a task.
+Start the Firebase Auth/Firestore emulators, API, web app, and this worker in separate terminals. Set `GENERATION_MODE=local-fake`, `FIREBASE_PROJECT_ID=demo-sketchtalk-local`, and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` in `apps/worker/.env.worker.local` (copy `apps/worker/.env.example` first). The root command builds the worker before starting it. The worker polls the outbox every second and revalidates the approved plan/hash before claiming a task. If a demo generation remains queued, confirm this process is still running and that its Firebase project and emulator host match the API configuration.
 
 ## Production task delivery and media
 

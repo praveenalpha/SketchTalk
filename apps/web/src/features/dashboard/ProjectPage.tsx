@@ -92,6 +92,8 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [isSavingFeedback, setIsSavingFeedback] = useState(false);
+  const queuedAt = generation?.status === 'queued' ? Date.parse(generation.createdAt) : Number.NaN;
+  const queuedForSeconds = Number.isFinite(queuedAt) ? Math.max(0, Math.floor((Date.now() - queuedAt) / 1000)) : 0;
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -821,7 +823,8 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   <div className="project-generation-status-heading"><strong>{generation.status === 'ready' ? 'Your video is ready' : generation.status === 'failed' ? 'Generation needs attention' : generation.status === 'artifact_deleted' ? 'Video file deleted' : 'Creating your video'}</strong><span>{generation.status.replace('_', ' ')}</span></div>
                   {(generation.status === 'queued' || generation.status === 'running') && <>
                     <progress max={100} value={generation.progressPercent} aria-label={`Generation progress: ${generation.progressPercent}%`} />
-                    <p>{generation.stage === 'queued' ? 'Waiting in the generation queue…' : `${generation.stage[0]?.toUpperCase()}${generation.stage.slice(1)}…`} {generation.progressPercent}%</p>
+                    <p>{generation.stage === 'queued' ? `Waiting in the generation queue… ${generation.progressPercent}% · queued for ${queuedForSeconds}s` : `${generation.stage[0]?.toUpperCase()}${generation.stage.slice(1)}… ${generation.progressPercent}%`}</p>
+                    {generation.demoMode && generation.status === 'queued' && queuedForSeconds >= 15 && <p className="project-generation-worker-help" role="status">This local demo needs the generation worker running in another terminal. From the project folder, run <code>npm run dev:generation-worker</code>. Keep it open while the video is being created.</p>}
                   </>}
                   {generation.error && <p className="project-review-error" role="alert">{generation.error.message}</p>}
                   {generation.status === 'ready' && <p>Your MP4 is ready. Preview it here, download a copy, or remove the video while keeping your project history.</p>}
