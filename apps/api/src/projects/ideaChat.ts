@@ -10,14 +10,14 @@ type ChatResult = { reply: string; ideas: Idea[] };
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
 const maxConversationMessages = 40;
 const outputSchema = {
-  type: 'OBJECT',
+  type: 'object',
   properties: {
-    reply: { type: 'STRING' },
+    reply: { type: 'string' },
     ideas: {
-      type: 'ARRAY',
+      type: 'array',
       items: {
-        type: 'OBJECT',
-        properties: { title: { type: 'STRING' }, description: { type: 'STRING' } },
+        type: 'object',
+        properties: { title: { type: 'string' }, description: { type: 'string' } },
         required: ['title', 'description'],
       },
     },
@@ -102,7 +102,7 @@ async function generate(messages: ChatMessage[], context: { title: string; descr
   if (provider !== 'gemini') throw fail(503, 'idea_assistant_unavailable', 'Idea assistant unavailable', 'The idea assistant is not configured.');
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw fail(503, 'idea_assistant_unavailable', 'Idea assistant unavailable', 'The idea assistant is not configured.');
-  const model = process.env.IDEA_ASSISTANT_MODEL ?? 'gemini-2.5-flash-lite';
+  const model = process.env.IDEA_ASSISTANT_MODEL ?? 'gemini-3.5-flash-lite';
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   let response: Response;
   try {
@@ -117,7 +117,7 @@ async function generate(messages: ChatMessage[], context: { title: string; descr
             ? `Project title: ${context.title}\nCurrent saved description (context only): ${context.description}\nTarget video length: ${context.duration} seconds.\n\nCreator message: ${message.content}`
             : message.content }],
         })),
-        generationConfig: { responseMimeType: 'application/json', responseSchema: outputSchema, temperature: 0.7, maxOutputTokens: 1200 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: outputSchema, temperature: 0.7, maxOutputTokens: 1200 },
       }),
       signal: AbortSignal.timeout(25_000),
     });

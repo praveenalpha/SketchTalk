@@ -12,7 +12,7 @@ The existing “Make the idea clearer” area now includes a conversational Idea
 - [x] Document the provider data flow and do not persist or log chat text.
 - [ ] Validate the API key and make one live Gemini request after network access is available; verify the rendered browser interaction and microphone permissions.
 
-**Local configuration:** `.env.api.local` contains the server key and now opts only `IDEA_ASSISTANT_PROVIDER=gemini` with `IDEA_ASSISTANT_MODEL=gemini-2.5-flash-lite`. Presence was verified without revealing the key. A provider request was not made from the current environment, so key validity and live quota are still unconfirmed. Free-tier Google terms may permit submitted content to improve Google products; the UI and privacy notice disclose this and advise against sensitive content.
+**Local configuration:** `.env.api.local` contains the server key and opts only `IDEA_ASSISTANT_PROVIDER=gemini` with `IDEA_ASSISTANT_MODEL=gemini-3.5-flash-lite`. The key is server-side and must not be committed. Free-tier Google terms may permit submitted content to improve Google products; the UI and privacy notice disclose this and advise against sensitive content.
 **Plan style:** Small numbered steps; an explicitly requested phase batch may implement its full step range together
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
