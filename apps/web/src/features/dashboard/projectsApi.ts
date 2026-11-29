@@ -115,7 +115,8 @@ async function requestProjectApi<T>(
       throw new ProjectsApiError('Your sign-in session needs to be refreshed. Please sign out and sign in again.');
     }
     if (response.status === 404) throw new ProjectsApiError('This project could not be found. Refresh the dashboard and try again.');
-    if (response.status === 409 || response.status === 422 || response.status === 429) {
+    if (response.status === 409 || response.status === 422 || response.status === 429
+      || response.status === 502 || response.status === 503) {
       try {
         const problem: unknown = await response.json();
         if (typeof problem === 'object' && problem !== null && 'detail' in problem && typeof problem.detail === 'string') {
@@ -126,6 +127,8 @@ async function requestProjectApi<T>(
       }
       throw new ProjectsApiError(response.status === 429
         ? 'You have reached the current service limit. Try again later.'
+        : response.status === 502 || response.status === 503
+          ? 'The service is temporarily unavailable. Please try again shortly.'
         : response.status === 409
           ? 'The saved version changed. Reload the project and try again.'
           : 'Please check the project details and try again.');

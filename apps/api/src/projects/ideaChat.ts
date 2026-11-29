@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { requireAuthenticatedUser, requireResourceOwner } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
@@ -86,7 +86,7 @@ function readText(value: unknown): string | null {
   return part && typeof part === 'object' && 'text' in part && typeof part.text === 'string' ? part.text : null;
 }
 
-async function generate(messages: ChatMessage[], context: { title: string; description: string; duration: number }): Promise<ChatResult> {
+async function generate(messages: ChatMessage[], context: { title: string; description: string; duration: number }, logger: FastifyBaseLogger): Promise<ChatResult> {
   const provider = process.env.IDEA_ASSISTANT_PROVIDER ?? 'mock';
   if (provider === 'mock') {
     const last = messages.at(-1)?.content ?? '';
@@ -120,12 +120,16 @@ async function generate(messages: ChatMessage[], context: { title: string; descr
       }),
       signal: AbortSignal.timeout(25_000),
     });
-  } catch {
+  } catch (error: unknown) {
+    logger.warn({ event: 'idea_assistant_provider_failed', provider: 'google-gemini', failureType: error instanceof Error ? error.name : 'unknown' }, 'Idea assistant provider request failed');
     throw fail(503, 'idea_assistant_unavailable', 'Idea assistant unavailable', 'The assistant could not be reached. Please try again.');
   }
   if (!response.ok) {
-    if (response.status === 429) throw fail(429, 'idea_assistant_limit_reached', 'Please wait before trying again', 'The assistant is temporarily at its usage limit. Please try again later.');
-    throw fail(503, 'idea_assistant_unavailable', 'Idea assistant unavailable', 'The assistant could not complete that request. Please try again.');
+    logger.warn({ event: 'idea_assistant_provider_failed', provider: 'google-gemini', providerStatus: response.status }, 'Idea assistant provider rejected the request');
+    if (response.status === 429) throw fail(429, 'idea_assistant_provider_limit', 'Please wait before trying again', 'Gemini is temporarily at its request limit. Please wait a little and try again.');
+    if (response.status === 401 || response.status === 403) throw fail(503, 'idea_assistant_configuration_error', 'Idea assistant setup needs attention', 'Gemini did not accept the configured key or project access. Check the key and API access in Google AI Studio.');
+    if (response.status === 404) throw fail(503, 'idea_assistant_model_unavailable', 'Idea assistant setup needs attention', 'The configured Gemini model is unavailable to this project. Check the model setting.');
+    throw fail(503, 'idea_assistant_unavailable', 'Idea assistant unavailable', 'Gemini could not complete that request. Please try again.');
   }
   const output = readText(await response.json().catch(() => null));
   if (!output) throw fail(502, 'idea_assistant_invalid_response', 'Assistant response unavailable', 'The assistant returned an unreadable response. Please try again.');
@@ -133,7 +137,7 @@ async function generate(messages: ChatMessage[], context: { title: string; descr
   catch { throw fail(502, 'idea_assistant_invalid_response', 'Assistant response unavailable', 'The assistant returned an unreadable response. Please try again.'); }
 }
 
-async function reserveGeminiAttempt(uid: string): Promise<void> {
+async function reserveGeminiAttempt(uid: string, logger: FastifyBaseLogger): Promise<void> {
   const firestore = getFirebaseAdminFirestore();
   const day = new Date().toISOString().slice(0, 10);
   const usageRef = firestore.collection('users').doc(uid).collection('ideaAssistantUsage').doc(day);
@@ -150,7 +154,8 @@ async function reserveGeminiAttempt(uid: string): Promise<void> {
     });
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw fail(503, 'idea_assistant_unavailable', 'Idea assistant unavailable', 'The assistant could not be reached. Please try again.');
+    logger.error({ event: 'idea_assistant_quota_reservation_failed', code: 'firestore_unavailable' }, 'Idea assistant quota reservation failed');
+    throw fail(503, 'idea_assistant_usage_unavailable', 'Idea assistant unavailable', 'SketchTalk could not check the assistant usage limit. Please try again shortly.');
   }
 }
 
@@ -161,21 +166,31 @@ export function registerIdeaChatRoute(app: FastifyInstance): void {
     if (!projectIdPattern.test(projectId)) throw fail(404, 'not_found', 'Not Found', 'The requested resource was not found.');
     const messages = parseMessages(request.body);
     const projectRef = getFirebaseAdminFirestore().collection('users').doc(user.uid).collection('projects').doc(projectId);
-    const snapshot = await projectRef.get();
+    let snapshot: FirebaseFirestore.DocumentSnapshot;
+    try { snapshot = await projectRef.get(); }
+    catch {
+      request.log.error({ event: 'idea_assistant_project_context_failed', code: 'firestore_unavailable' }, 'Idea assistant could not load its project context');
+      throw fail(503, 'idea_assistant_project_unavailable', 'Project unavailable', 'SketchTalk could not load this project for the chat. Please try again shortly.');
+    }
     if (!snapshot.exists || snapshot.get('isDeleted') === true) throw fail(404, 'not_found', 'Not Found', 'The requested resource was not found.');
     const data = snapshot.data();
     if (!data) throw fail(500, 'internal_error', 'Internal Server Error', 'The project could not be read.');
     requireResourceOwner(request, data.ownerUid);
     const briefVersionId = data.currentBriefVersionId;
     if (typeof briefVersionId !== 'string') throw fail(500, 'internal_error', 'Internal Server Error', 'The project could not be read.');
-    const brief = await projectRef.collection('briefVersions').doc(briefVersionId).get();
+    let brief: FirebaseFirestore.DocumentSnapshot;
+    try { brief = await projectRef.collection('briefVersions').doc(briefVersionId).get(); }
+    catch {
+      request.log.error({ event: 'idea_assistant_brief_context_failed', code: 'firestore_unavailable' }, 'Idea assistant could not load the saved description');
+      throw fail(503, 'idea_assistant_project_unavailable', 'Project unavailable', 'SketchTalk could not load this project’s saved description. Please try again shortly.');
+    }
     if (!brief.exists || typeof brief.get('description') !== 'string') throw fail(500, 'internal_error', 'Internal Server Error', 'The project description could not be read.');
-    if ((process.env.IDEA_ASSISTANT_PROVIDER ?? 'mock') === 'gemini') await reserveGeminiAttempt(user.uid);
+    if ((process.env.IDEA_ASSISTANT_PROVIDER ?? 'mock') === 'gemini') await reserveGeminiAttempt(user.uid, request.log);
     const result = await generate(messages, {
       title: typeof data.title === 'string' ? data.title.slice(0, 120) : 'Untitled project',
       description: brief.get('description').slice(0, 2000),
       duration: typeof data.targetDurationSeconds === 'number' ? data.targetDurationSeconds : 30,
-    });
+    }, request.log);
     return reply.code(200).send(result);
   });
 }
