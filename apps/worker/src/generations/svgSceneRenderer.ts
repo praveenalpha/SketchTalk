@@ -28,7 +28,7 @@ function renderVisual(visual: SceneVisual): string {
   if (parsed.type === 'title_card') {
     const titleLines = wrapText(parsed.title, 24);
     const title = titleLines.map((line, index) => svgText(line, 640, 250 + index * 72, 56, '#14234b', 750)).join('');
-    const subtitle = parsed.subtitle ? svgText(parsed.subtitle, 640, 545, 28, '#536487', 500) : '';
+    const subtitle = parsed.subtitle ? svgText(parsed.subtitle, 640, 475, 28, '#536487', 500) : '';
     return `${title}${subtitle}<circle cx="640" cy="126" r="38" fill="#ffbf5b"/><path d="M624 126h32M640 110v32" stroke="#fff" stroke-width="8" stroke-linecap="round"/>`;
   }
   if (parsed.type === 'concept_map') {
@@ -77,7 +77,8 @@ function renderVisual(visual: SceneVisual): string {
 
 export function renderSceneSvg(scene: PlanScene): string {
   const titleLines = wrapText(scene.visual.title, 30);
-  const title = titleLines.map((line, index) => svgText(line, 640, 100 + index * 43, 33, '#14234b', 750)).join('');
+  const title = scene.visual.type === 'title_card' ? ''
+    : titleLines.map((line, index) => svgText(line, 640, 100 + index * 43, 33, '#14234b', 750)).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f8fbff"/><stop offset="100%" stop-color="#eaf0ff"/></linearGradient><filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#223c76" flood-opacity=".13"/></filter></defs>
     <rect width="1280" height="720" fill="url(#bg)"/><circle cx="1120" cy="90" r="95" fill="#f7d8fb" opacity=".65"/><circle cx="150" cy="620" r="120" fill="#c7f5e7" opacity=".5"/>
