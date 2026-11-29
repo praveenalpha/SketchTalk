@@ -8,6 +8,11 @@ coverage/
 !.env.example
 !.env.*.example
 .firebase/
+infra/environments/*/*.env.yaml
+infra/monitoring/.terraform/
+infra/monitoring/*.tfstate
+infra/monitoring/*.tfstate.*
+infra/monitoring/*.tfvars
 .cache/
 *.log
 *.mp4

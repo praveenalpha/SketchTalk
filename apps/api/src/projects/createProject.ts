@@ -17,6 +17,7 @@ import {
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
+import { recordProductEvent } from '../analytics/productEvents.js';
 import { validationError, validateProjectTitle } from './projectValidation.js';
 
 const supportedDurations = new Set<number>(projectDurationSeconds);
@@ -189,6 +190,11 @@ export function registerCreateProjectRoute(app: FastifyInstance): void {
         'The project could not be saved right now.',
       );
     }
+
+    await recordProductEvent(firestore, request.log, 'project_created', user.uid, projectId, {
+      targetDurationSeconds: project.targetDurationSeconds,
+      visualStyleId: project.visualStyleId,
+    });
 
     const createdAt = new Date().toISOString();
     return reply.code(201).send({

@@ -8,7 +8,7 @@ import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDur
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getGeneration, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, updateBrief, updateReviewDisposition } from './projectsApi';
+import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getGeneration, getGenerationFeedback, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, submitGenerationFeedback, updateBrief, updateReviewDisposition, type GenerationFeedback } from './projectsApi';
 import './dashboard.css';
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
@@ -66,6 +66,11 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [captionsUrl, setCaptionsUrl] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [isDeletingArtifact, setIsDeletingArtifact] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState(5);
+  const [feedbackCategory, setFeedbackCategory] = useState<GenerationFeedback['category']>('overall');
+  const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [isSavingFeedback, setIsSavingFeedback] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -217,6 +222,22 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const saveGenerationFeedback = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !generation || generation.status !== 'ready') return;
+    setIsSavingFeedback(true);
+    setFeedbackError(null);
+    setFeedbackStatus(null);
+    try {
+      await submitGenerationFeedback(await user.getIdToken(), projectId, generation.id, { rating: feedbackRating, category: feedbackCategory });
+      setFeedbackStatus('Thanks, your feedback was saved. You can update it later.');
+    } catch (cause: unknown) {
+      setFeedbackError(cause instanceof ProjectsApiError ? cause.message : 'Feedback could not be saved. Please try again.');
+    } finally {
+      setIsSavingFeedback(false);
+    }
+  };
+
   useEffect(() => {
     if (!user || !generation || (generation.status !== 'queued' && generation.status !== 'running')) return;
     let cancelled = false;
@@ -254,6 +275,27 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         if (!cancelled) { setVideoUrl(media.url); setCaptionsUrl(media.captionsUrl); }
       } catch (cause: unknown) {
         if (!cancelled) setMediaError(cause instanceof ProjectsApiError ? cause.message : 'The preview link could not be prepared.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [generation?.id, generation?.status, projectId, user]);
+
+  useEffect(() => {
+    setFeedbackStatus(null);
+    setFeedbackError(null);
+    setFeedbackRating(5);
+    setFeedbackCategory('overall');
+    if (!user || !generation || generation.status !== 'ready') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const saved = await getGenerationFeedback(await user.getIdToken(), projectId, generation.id);
+        if (cancelled || !saved) return;
+        setFeedbackRating(saved.rating);
+        setFeedbackCategory(saved.category);
+        setFeedbackStatus('Feedback saved. You can update it later.');
+      } catch {
+        // Keep the feedback form available if loading its saved state fails.
       }
     })();
     return () => { cancelled = true; };
@@ -631,6 +673,21 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   </div>}
                   {generation.demoMode && <p className="project-generation-demo-note">Local demo output: visuals and captions are rendered with a silent placeholder audio track. No TTS provider was called.</p>}
                   {generation.artifact && <p>{generation.artifact.durationSeconds.toFixed(1)} seconds · {generation.artifact.width} × {generation.artifact.height} · {Math.ceil(generation.artifact.byteSize / 1_000_000)} MB · captions included</p>}
+                  {generation.status === 'ready' && <form className="project-generation-feedback" onSubmit={(event) => void saveGenerationFeedback(event)}>
+                    <h3>How did your video turn out?</h3>
+                    <label htmlFor="generation-rating">Rating</label>
+                    <select id="generation-rating" value={feedbackRating} onChange={(event) => setFeedbackRating(Number(event.target.value))}>
+                      <option value={5}>5 — Excellent</option><option value={4}>4 — Good</option><option value={3}>3 — Okay</option><option value={2}>2 — Needs work</option><option value={1}>1 — Poor</option>
+                    </select>
+                    <label htmlFor="generation-feedback-category">What should we improve?</label>
+                    <select id="generation-feedback-category" value={feedbackCategory} onChange={(event) => setFeedbackCategory(event.target.value as GenerationFeedback['category'])}>
+                      <option value="overall">Overall result</option><option value="narration">Narration</option><option value="visuals">Visuals</option><option value="captions">Captions</option><option value="technical">Playback or download</option>
+                    </select>
+                    <button type="submit" className="project-edit-button" disabled={isSavingFeedback}>{isSavingFeedback ? 'Saving feedback…' : feedbackStatus ? 'Update feedback' : 'Send feedback'}</button>
+                    {feedbackStatus && <p role="status">{feedbackStatus}</p>}
+                    {feedbackError && <p className="project-review-error" role="alert">{feedbackError}</p>}
+                    <p>Your feedback is a rating and category only. Please don’t include private or sensitive information.</p>
+                  </form>}
                 </div>
               )}
             </section>

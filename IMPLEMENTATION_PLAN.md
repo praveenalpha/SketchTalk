@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Phases 0–7 are implemented. Phase 7 awaits emulator/browser QA and deployment configuration; Phase 8 is next.
+**Status:** Phases 0–7 implementation is present. Phase 8 repository preparation is implemented; staging deployment, private beta, and public release review still require live cloud setup and operator sign-off.
 **Plan style:** Small numbered steps; an explicitly requested phase batch may implement its full step range together
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Phase 7 result, download, deletion, usage/cost controls, retention, and account deletion are implemented; run emulator and browser QA before production use. Phase 5 evidence decisions remain open: voice listening, narrated sample timing, renderer comparison/export benchmark, and final ADR. The worker supports an explicitly gated TTS provider path, but local fake mode makes no provider calls and uses silent placeholder audio. The [Phase 5 Decision Record](./PHASE5_DECISIONS.md) retains provisional provider/renderer/storage directions; do not enable paid provider mode for public traffic until the feasibility evidence and decisions are reviewed. Phase 4 and Phase 6 runtime QA remain separate follow-ups.
+**Current focus:** Phase 8 repo preparation is in place. Provision isolated staging projects and domains, deploy and verify, run the private beta, then complete the release gates. Phase 5 voice/renderer evidence and Phase 4, 6, and 7 runtime/browser QA remain open. The worker supports an explicitly gated TTS provider path; local fake mode uses silent placeholder audio and makes no provider calls. Do not enable paid provider mode for public traffic until the feasibility evidence and budget are reviewed.
 
 ## MVP feature map
 
@@ -245,25 +245,24 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 ### Phase 8 — Release preparation
 
 - [x] **15.1 Add operational logging and alerts.** Emit structured request/error, queue age, render failure, cleanup retry, and cost threshold events without logging user content or credentials.
-- [ ] **15.2 Configure staging environments.** Separate Firebase, secrets, storage, and service accounts from production.
-- [ ] **15.3 Deploy the public site/API/worker.** Choose the hosting providers and region from the recorded architecture decisions.
-- [ ] **15.4 Add product funnel events.** Measure project creation, review, approval, successful render, download, and user feedback without collecting unnecessary content.
+- [x] **15.2 Prepare isolated staging environments.** Add separate Firebase/GCP, web, API, worker, secrets, and storage templates; actual cloud provisioning and verification remain an operator step.
+- [x] **15.3 Prepare deployment for the public site/API/worker.** Select Cloudflare Pages and Google Cloud Run in `asia-south1`; add container builds, CI, deployment script, Cloud Tasks, scheduled jobs, and rollout instructions. Actual deployment awaits project IDs, domains, secrets, IAM, and credentials.
+- [x] **15.4 Add product funnel events.** Measure project creation, completed review, approval, successful render, download, and video rating/category without storing descriptions or free text.
 - [ ] **15.5 Run a small private beta.** Review quality, failure, time-to-video, and per-video cost before increasing capacity.
-- [ ] **15.6 Review launch readiness.** Confirm privacy copy, deletion, retention, accessibility, quotas, and recovery steps.
+- [ ] **15.6 Complete launch readiness review.** A release checklist and rollback process are prepared; final review requires deployed environment evidence, provider/renderer decisions, accessibility review, beta results, and release-owner sign-off.
 
 ## Decisions intentionally left open
 
-- Hosting provider for the static web app.
-- API framework within Node.js + TypeScript.
 - Gemini model/data configuration and paid AI limits.
 - TTS provider and final English voice set.
 - Renderer and encoding approach.
-- Video object storage provider and retention period.
-- Deployment region and monthly/per-user cost caps.
+- Final monthly/per-user cost caps; environment examples are placeholders pending rate and budget review.
 
 **Step 15.1 implementation:** API logs are structured JSON with server request IDs and safe codes; signed media tokens and authorization headers are redacted. Generation completion/failure events carry opaque project/generation IDs, stage, attempts, elapsed/render time, artifact bytes, and safe outcome only. Cleanup and scheduled outbox commands emit named events with `INFO`/`WARNING`/`ERROR` severity and return nonzero when delivery failures, queue-age alerts, or cleanup retries require operator attention. The dispatcher measures the oldest due outbox row and warns at `GENERATION_QUEUE_AGE_ALERT_SECONDS` (default 300s). Accepted provider requests emit `generation_spend_threshold` when projected global monthly estimated spend reaches `GENERATION_SPEND_ALERT_THRESHOLD_PERCENT` (default 80%). Configure platform log-based alerts for warning/error severities and route them to an operator; application logs alone do not send notifications. Typecheck/build and safe-log inspection are the acceptance checks.
 
-These choices do not block the directory scaffold. They must be resolved at the numbered steps that need them, before connecting the relevant paid or production service.
+**Steps 15.2–15.6 implementation:** Environment-specific config examples and container deployment automation are in `infra/environments/` and `infra/deploy/`; the runbook selects Cloudflare Pages for static web and Cloud Run/Tasks/Scheduler in Mumbai for API, worker, and scheduled cleanup. The checked-in CI workflow runs typecheck/build. Funnel and feedback records are server-side, content-free, owner/project scoped, deleted by existing cleanup, and expire after 90 days; feedback is a rating and allowlisted category only. [`BETA_PLAYBOOK.md`](./BETA_PLAYBOOK.md) defines the invite-only cohort, scorecard, and pause conditions. [`RELEASE_READINESS.md`](./RELEASE_READINESS.md) records code completion separately from cloud/runtime evidence and keeps launch approval open until every gate passes. No cloud deployment or beta was performed from this workspace because isolated project IDs, domains, secrets, IAM, notification channels, and participants are not configured here.
+
+These remaining provider and spend decisions do not block the directory scaffold. Resolve them before connecting paid or production services.
 
 ## Scaffold note
 

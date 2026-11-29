@@ -10,6 +10,7 @@ import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
 import { getPlanGenerator } from './planGeneratorProvider.js';
 import type { PlanGenerationResult, PlanGenerator } from './PlanGenerator.js';
 import { computePlanContentHash } from './planHash.js';
+import { recordProductEvent } from '../analytics/productEvents.js';
 
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
 const briefVersionIdPattern = /^brf_[A-Za-z0-9_-]{16}$/u;
@@ -412,6 +413,10 @@ export function registerPlanRoutes(app: FastifyInstance): void {
       });
       const snapshot = await planRef.get();
       const resource = toResource(planId, snapshot.data()!);
+      await recordProductEvent(getFirebaseAdminFirestore(), request.log, 'plan_approved', user.uid, projectId, {
+        planVersion: resource.version,
+        acknowledgeNarrationTimingMismatch: body.acknowledgeNarrationTimingMismatch === true,
+      });
       return reply.code(200).send({ plan: resource, approvedAt: resource.approvedAt });
     } catch (error) {
       if (error instanceof ApiError) throw error;

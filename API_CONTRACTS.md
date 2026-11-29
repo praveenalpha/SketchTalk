@@ -665,6 +665,16 @@ Cancels a scheduled deletion during the 30-day recovery window, reactivates the 
 
 At the deadline, a scheduled worker removes private media and server-side queue/lookup records, recursively deletes user Firestore data, and deletes the Firebase Authentication identity last. Failed cleanup is retried; Firebase Auth deletion occurs only after data cleanup succeeds.
 
+### 5.20 Video feedback
+
+#### `GET /v1/projects/{projectId}/generations/{generationId}/feedback`
+
+Returns `{ "feedback": null }` or the authenticated owner's saved `{ "rating": 1, "category": "overall" }`. Foreign/missing projects and generations return the standard generic 404.
+
+#### `POST /v1/projects/{projectId}/generations/{generationId}/feedback`
+
+Accepts only integer `rating` 1–5 and `category` `overall`, `narration`, `visuals`, `captions`, or `technical`. A user can update their rating for the same ready video. Free text is not accepted. Returns `200 { "status": "recorded" }`.
+
 ## 6. Common validation rules
 
 - `description`: required on project create and brief replacement; maximum 10,000 Unicode code points after trimming; reject empty text.

@@ -15,6 +15,7 @@ import { registerPlanRoutes } from './plans/planRoutes.js';
 import { registerGenerationRoutes } from './generations/generationRoutes.js';
 import { registerArtifactMediaRoutes } from './generations/artifactMedia.js';
 import { registerAccountDeletionRoutes } from './account/accountDeletionRoutes.js';
+import { registerFeedbackRoutes } from './analytics/feedbackRoutes.js';
 import { getFirebaseAdminFirestore } from './firebase/firestore.js';
 
 declare module 'fastify' {
@@ -137,6 +138,7 @@ export function buildServer(): FastifyInstance {
   registerGenerationRoutes(app);
   registerArtifactMediaRoutes(app);
   registerAccountDeletionRoutes(app);
+  registerFeedbackRoutes(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {

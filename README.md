@@ -14,10 +14,13 @@ SketchTalk turns a written idea into a short narrated animated video. This repos
 - [Project history and continuation handoff](./PROJECT_HANDOFF.md)
 - [Pipeline feasibility notes](./PIPELINE_AND_FEASIBILITY.md)
 - [Phase 5 decision record](./PHASE5_DECISIONS.md)
+- [Deployment runbook](./infra/deploy/README.md)
+- [Private beta playbook](./BETA_PLAYBOOK.md)
+- [Release readiness checklist](./RELEASE_READINESS.md)
 
 ## Current status
 
-The public website, Google sign-in, protected dashboard, Firebase profile persistence, project CRUD, brief editing/review, and Phase 4 script/scene plan drafting, editing, versioning, and approval are implemented. The local mock planner is the default; live Gemini planning is separately gated and disabled unless configured. Phase 4 typecheck, build, schema, emulator API, and fake-provider quota/concurrency checks passed; browser editor interaction remains unverified because browser access is disabled in Work settings. Phase 5 has TTS audition tooling and documented provisional choices, but no voice sample or renderer benchmark has been generated yet. Production rendering, narration, and downloads remain future steps. See the [implementation plan](./IMPLEMENTATION_PLAN.md), [Phase 5 decision record](./PHASE5_DECISIONS.md), and [project handoff](./PROJECT_HANDOFF.md) for current status.
+The app includes Google sign-in, owner-scoped project/brief/review/plan workflows, approved-plan video generation, preview/download, deletion and retention workflows, and a local fake generation mode. The live AI/TTS paths remain separately gated. Phase 8 repository preparation adds isolated staging/production templates, Cloudflare Pages and Cloud Run deployment instructions, containers, CI, Monitoring alert policies, content-free funnel/feedback events, a beta playbook, and a release checklist. **No cloud environment or private beta has been deployed from this repository yet.** Phase 5 voice/renderer evidence and runtime/browser QA are still open, so production provider mode is not approved. Track work in the [implementation plan](./IMPLEMENTATION_PLAN.md), [Phase 5 decision record](./PHASE5_DECISIONS.md), [deployment runbook](./infra/deploy/README.md), and [project handoff](./PROJECT_HANDOFF.md).
 
 ## Local prerequisites
 
@@ -31,7 +34,7 @@ npm install
 npm run dev:web
 ```
 
-In a separate terminal, the API can be started with `npm run dev:api`. The generation worker remains inactive until its queue and task handler are implemented.
+In a separate terminal, the API can be started with `npm run dev:api`. For the local generation pipeline, see [apps/worker/README.md](./apps/worker/README.md) and the emulator setup.
 
 ## Workspace commands
 
@@ -48,4 +51,4 @@ For isolated local auth and Firestore data, use the [Firebase Emulator setup](./
 
 ## Architecture assumptions
 
-The workspace follows the architecture draft: React + TypeScript + Vite for the web client, Firebase Authentication with Google sign-in, Firestore for project records, a Node + TypeScript API, and a separate asynchronous generation worker. Fastify is selected for the API. Hosting, AI/TTS providers, render engine, and video object storage remain provisional decisions documented in the architecture and implementation plan.
+The selected deployment layout is Cloudflare Pages for static web and Google Cloud Run in `asia-south1` for API, private worker, and scheduled jobs, with distinct Firebase/GCP projects per environment. R2 is the current private media target. TTS voice/provider and production renderer remain provisional until Phase 5 evidence is reviewed. See [architecture ADRs](./ARCHITECTURE.md) and the [deployment runbook](./infra/deploy/README.md).

@@ -62,7 +62,7 @@ API and task-worker logs are structured JSON. API request/error events include a
 
 - Queue age warning: set `GENERATION_QUEUE_AGE_ALERT_SECONDS` (default 300). `dispatch:generation-outbox` exits nonzero when oldest due queue age reaches this value or delivery failures occur.
 - Spend warning: set `GENERATION_SPEND_ALERT_THRESHOLD_PERCENT` (default 80; allowed 50–100). Provider generation logs `generation_spend_threshold` when a new reservation projects global monthly estimated usage at or above that percentage of the configured cap.
-- Configure the hosting platform's log-based alerting to notify an operator on structured `WARNING`/`ERROR` records. For Google Cloud Logging, useful filters are `jsonPayload.event="generation_spend_threshold"`, `jsonPayload.event="generation_failed" AND severity>=WARNING`, `jsonPayload.event="generation_outbox_dispatch" AND severity>=WARNING`, and cleanup events with `severity>=WARNING`. Route alerts to an actively monitored channel; logs do not send notifications by themselves.
+- Apply the Cloud Monitoring log-match alert policies in [`infra/monitoring`](../../infra/monitoring/README.md) with an environment-specific, actively monitored notification channel. The policies cover spend threshold, generation failure, queue/cleanup warnings, and API errors. Verify channel delivery; logs do not send notifications by themselves.
 
 ## Brief review providers
 

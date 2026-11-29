@@ -47,6 +47,8 @@ generationQueue/{generationId}
 generationLookup/{generationId}
 generationMediaCleanupQueue/{generationId}
 accountDeletionJobs/{uid}
+productEvents/{eventId}
+productFeedback/{generationId}
 ```
 
 Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
@@ -403,7 +405,15 @@ Server-only durable work record for user-requested artifact deletion or 30-day m
 
 Server-only account deletion schedule keyed by UID. It stores `uid`, `status` (`scheduled`/`processing`), `requestedAt`, `purgeAfter`, `nextAttemptAt`, bounded retry metadata, nullable lease, and timestamps. The worker deletes this record after successfully deleting the Firebase Auth account so the UID is not retained in a completed job.
 
-### 4.13 `users/{uid}/reviewDailyUsage/{yyyy-MM-dd}`
+### 4.13 `productEvents/{eventId}`
+
+Append-only, server-generated MVP funnel events. Store only the allowlisted event (`project_created`, `review_completed`, `plan_approved`, `video_generated`, `video_downloaded`, `video_feedback_submitted`), `ownerUid`, `projectId`, optional `generationId`, small numeric/boolean/enum `properties`, `createdAt`, and 90-day `expiresAt`. Never store description/script text, names/emails, provider responses, signed URLs, or free-form comments. Account deletion removes events by owner; project deletion removes events by owner/project; Firestore TTL is a secondary retention backstop.
+
+### 4.14 `productFeedback/{generationId}`
+
+One owner-editable rating per generated video, containing `ownerUid`, `projectId`, `generationId`, integer `rating` (1–5), allowlisted `category` (`overall`, `narration`, `visuals`, `captions`, `technical`), `createdAt`, `updatedAt`, and 90-day `expiresAt`. Free-text feedback is deliberately not collected in the initial beta. The collection is API-only and deleted during account/project cleanup.
+
+### 4.15 `users/{uid}/reviewDailyUsage/{yyyy-MM-dd}`
 
 Atomic per-user ceiling for live Gemini reviews. `count` tracks successful calls and reserved in-flight slots against the 20-per-UTC-day success cap. `attempts` separately bounds provider retries to 60 per UTC day. Provider failures release the in-flight slot; cache hits and local mock reviews do not use quota. These documents contain only counters and the server update timestamp and should expire after the operational retention window is selected.
 

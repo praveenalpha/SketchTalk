@@ -14,17 +14,17 @@ Build a web application that saves each user's written brief and editable video 
 | Concern | Proposed choice | Decision status |
 | --- | --- | --- |
 | Web client | React + TypeScript + Vite | Proposed; good fit for the signed-in dashboard and staged editor |
-| Static web hosting | Cloudflare Pages | Proposed; compare with Firebase Hosting during setup |
+| Static web hosting | Cloudflare Pages | Selected for staging and production; separate Pages projects and environment variables |
 | Authentication | Firebase Authentication with Google sign-in | Selected for MVP |
 | Project and job records | Cloud Firestore | Selected for MVP; one owner-scoped document model |
-| Backend API | Node.js + TypeScript on Google Cloud Run | Proposed; verify provider SDK support and deployment workflow |
+| Backend API | Node.js + TypeScript on Google Cloud Run | Selected; deploy in `asia-south1` with the Firestore environment |
 | AI brief review | Gemini 2.5 Flash-Lite Developer API on paid service, server only | Selected for MVP; local deterministic mock remains default until explicitly enabled |
 | AI plan generation | `PlanGenerator` with deterministic local mock default and Gemini 2.5 Flash-Lite opt-in | Implemented behind independent paid-service acknowledgement and daily quotas; live calls remain disabled by default |
 | Narration | Replaceable server-side TTS adapter; compare Google Cloud TTS and ElevenLabs | Candidate; listening, API voice availability, terms, data handling, and actual cost comparison pending |
-| Async work dispatch | Cloud Tasks calling a private Cloud Run generation worker | Proposed; use bounded retries and idempotency |
+| Async work dispatch | Cloud Tasks calling a private Cloud Run generation worker | Selected for deployment; bounded retry and scheduled outbox recovery are implemented |
 | Scene animation and MP4 render | Versioned scene JSON → Motion Canvas or SVG/Canvas renderer → FFmpeg | Renderer remains a spike decision |
 | Video storage | Private Cloudflare R2 bucket with short-lived signed URLs | Proposed for egress economics; Google Cloud Storage is the simpler same-cloud alternative |
-| Monitoring | Cloud Logging/Error Reporting and per-provider cost metrics | Proposed; add product analytics after core flow stabilizes |
+| Monitoring | Cloud Logging and Cloud Monitoring log-match alert policies | Implemented in repository; notification channels and runtime delivery remain environment setup |
 
 This is a modular monolith for product behavior plus one isolated background worker. It avoids separate microservices for accounts, scripts, and projects while keeping the expensive and long-running video process out of web requests.
 
@@ -299,6 +299,7 @@ Do not record user content in routine logs. For support debugging, provide an ex
 | ADR-013 | Use local mock by default and gated Gemini for live plan drafts | Selected for MVP | Allows end-to-end plan UI without provider cost; live generation is schema-validated, quota-limited, and separately acknowledged |
 | ADR-014 | Keep TTS behind a replaceable worker adapter; compare ElevenLabs and Google Cloud TTS | Proposed | Supports voice audition without binding the product to a vendor; no provider is active until audio, terms, limits, and spend controls are reviewed |
 | ADR-015 | Prototype Motion Canvas before choosing a renderer; retain Remotion as a comparison | Proposed | Motion Canvas fits structured 2D scenes and voiceover timing and is MIT licensed; render quality, memory, and performance remain unmeasured. See the [Phase 5 Decision Record](./PHASE5_DECISIONS.md). |
+| ADR-016 | Deploy static web to Cloudflare Pages and API/worker/jobs to Cloud Run in `asia-south1` | Selected for release preparation | Separate environment projects and service identities; Cloud Tasks and Cloud Scheduler orchestrate async work and cleanup. Actual projects/domains/credentials remain operator-provisioned. See [deployment runbook](./infra/deploy/README.md). |
 
 ### ADR-011 — Fastify for the HTTP API
 
@@ -330,15 +331,15 @@ The application limit is per user, not a hard project-wide dollar cap. Configure
 
 ## 14. Open decisions for review
 
-These do not block this design draft, but should be resolved before production implementation:
+These remain open before public production use:
 
-1. Approve the proposed service stack or select alternatives in [Architecture Options](./ARCHITECTURE_OPTIONS.md).
+1. Provision the selected service stack separately for staging and production using the [deployment runbook](./infra/deploy/README.md).
 2. Confirm the live Gemini review configuration and billing project before enabling it in deployment; source-grounded fact-checking remains out of scope.
 3. Pick the narration provider after comparing real English India/US audio samples.
 4. Choose Motion Canvas vs SVG/Canvas + FFmpeg after rendering 30/60/90-second samples and checking export quality, license, and worker memory/time.
-5. Confirm storage provider, retention period, and initial monthly cost ceiling.
-6. Confirm 720p/24 fps and the initial beta quota.
-7. Select the India deployment region after checking service availability and region-to-region/network pricing.
+5. Confirm the private storage setup, 30-day artifact retention behavior, and initial monthly cost ceiling.
+6. Confirm 720p/24 fps and the initial beta quota against rendered samples.
+7. Record final production spend caps, notification destinations, and service identities.
 
 ## 15. Implementation sequence
 

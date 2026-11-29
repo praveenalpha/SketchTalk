@@ -49,6 +49,13 @@ export function PrivacyPage() {
           </ul>
         </section>
 
+        <section aria-labelledby="privacy-analytics-title">
+          <h2 id="privacy-analytics-title">Product measurements and feedback</h2>
+          <p>
+            SketchTalk records a small set of account-linked events such as project creation, review completion, plan approval, video generation, downloads, and video ratings. These records contain workflow counts and limited technical measurements, not the text of your description, narration, or scene plan. Funnel events expire after 90 days and are removed sooner when you delete the related project or account. Video feedback is limited to a 1–5 rating and a category; free-text feedback is not collected in this beta.
+          </p>
+        </section>
+
         <section aria-labelledby="privacy-next-title">
           <h2 id="privacy-next-title">Before public launch</h2>
           <p>

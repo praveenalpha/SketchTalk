@@ -194,6 +194,10 @@
 .project-video-result video { width: 100%; max-height: 520px; border: 1px solid #e0e7f2; border-radius: 14px; background: #182447; }
 .project-video-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .project-video-actions .dashboard-primary-action { margin-top: 0; }
+.project-generation-feedback { display: grid; gap: 10px; max-width: 32rem; margin-top: 18px; padding: 16px; border: 1px solid #d8e2ed; border-radius: 14px; background: #fff; }
+.project-generation-feedback h3 { margin: 0; }
+.project-generation-feedback select { min-height: 42px; padding: 8px 12px; border: 1px solid #b8c8d8; border-radius: 9px; font: inherit; }
+.project-generation-feedback p { margin: 0; color: #5c6b78; font-size: 12px; }
 .project-plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .project-plan-heading h2 { margin: 9px 0 0; color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 26px; font-weight: 400; }
 .project-plan-intro, .project-plan-empty, .project-plan-estimate { max-width: 760px; color: var(--muted); font-size: 12px; line-height: 1.65; }

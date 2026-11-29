@@ -412,6 +412,32 @@ export async function deleteGenerationArtifact(idToken: string, projectId: strin
   throw new ProjectsApiError('The video could not be scheduled for removal. Please try again.');
 }
 
+export type GenerationFeedback = { rating: number; category: 'overall' | 'narration' | 'visuals' | 'captions' | 'technical' };
+
+export async function getGenerationFeedback(idToken: string, projectId: string, generationId: string): Promise<GenerationFeedback | null> {
+  const result = await requestProjectApi<unknown>(idToken, `/projects/${encodeURIComponent(projectId)}/generations/${encodeURIComponent(generationId)}/feedback`);
+  if (typeof result !== 'object' || result === null || !('feedback' in result)) throw new ProjectsApiError('Feedback status could not be read.');
+  if (result.feedback === null) return null;
+  if (typeof result.feedback !== 'object' || result.feedback === null) {
+    throw new ProjectsApiError('Feedback status could not be read.');
+  }
+  const feedback = result.feedback as Record<string, unknown>;
+  if (typeof feedback.rating !== 'number' || !Number.isInteger(feedback.rating) || feedback.rating < 1 || feedback.rating > 5
+    || typeof feedback.category !== 'string' || !['overall', 'narration', 'visuals', 'captions', 'technical'].includes(feedback.category)) {
+    throw new ProjectsApiError('Feedback status could not be read.');
+  }
+  return feedback as GenerationFeedback;
+}
+
+export async function submitGenerationFeedback(
+  idToken: string,
+  projectId: string,
+  generationId: string,
+  feedback: GenerationFeedback,
+): Promise<void> {
+  await requestProjectApi<void>(idToken, `/projects/${encodeURIComponent(projectId)}/generations/${encodeURIComponent(generationId)}/feedback`, 'POST', feedback);
+}
+
 export type AccountDeletionStatus = {
   status: 'active' | 'scheduled' | 'processing' | 'completed';
   requestedAt: string | null;

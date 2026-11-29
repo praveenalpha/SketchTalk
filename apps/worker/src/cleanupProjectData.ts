@@ -81,6 +81,18 @@ async function purgeProject(jobRef: FirebaseFirestore.DocumentReference, job: De
     return;
   }
 
+  for (const collectionName of ['productEvents', 'productFeedback']) {
+    let query = firestore.collection(collectionName).where('ownerUid', '==', job.ownerUid)
+      .where('projectId', '==', job.projectId).limit(450);
+    while (true) {
+      const page = await query.get();
+      if (page.empty) break;
+      const batch = firestore.batch();
+      for (const document of page.docs) batch.delete(document.ref);
+      await batch.commit();
+    }
+  }
+
   const queueRefs = generationSnapshots.docs.flatMap((generation) => [
     firestore.collection('generationQueue').doc(generation.id),
     firestore.collection('generationLookup').doc(generation.id),

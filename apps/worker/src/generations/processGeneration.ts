@@ -492,6 +492,18 @@ async function settleSuccess(
     });
     settleQuotaInTransaction(transaction, usageRef, usageSnapshot, globalUsageRef, globalUsageSnapshot, claim.generationData, 'completed');
     writeGenerationUsageEvents(transaction, projectRef, task.generationId, claim.generationData, 'completed', usageSummary, artifact);
+    transaction.create(firestore.collection('productEvents').doc(`video_generated_${task.generationId}`), {
+      event: 'video_generated', ownerUid: claim.ownerUid, projectId: task.projectId, generationId: task.generationId,
+      properties: {
+        demoMode: claim.generationData.demoMode === true,
+        durationSeconds: artifact.durationSeconds,
+        artifactBytes: artifact.byteSize,
+        narrationCharacterCount: usageSummary.narrationCharacterCount,
+        renderDurationMs: usageSummary.renderDurationMs,
+        estimatedTtsCostUsd: microsToUsd(Number.isSafeInteger(claim.generationData.reservedCostMicrosUsd) ? claim.generationData.reservedCostMicrosUsd as number : 0),
+      },
+      createdAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60_000),
+    });
     if (projectSnapshot.exists && projectSnapshot.get('currentGenerationId') === task.generationId) {
       transaction.update(projectRef, { workflowStage: 'ready', updatedAt: FieldValue.serverTimestamp() });
     }

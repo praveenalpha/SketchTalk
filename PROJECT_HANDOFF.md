@@ -5,6 +5,16 @@
 **Repository:** [praveenalpha/SketchTalk](https://github.com/praveenalpha/SketchTalk)  
 **Current local branch:** `main`
 
+## Latest continuation checkpoint — Phase 8 release preparation (November 29, 2026)
+
+- Repository-side work for Phase 8 is implemented: isolated staging/production environment examples, Cloudflare Pages + Cloud Run deployment preparation in `asia-south1`, API/worker Dockerfiles, CI, Cloud Tasks and scheduled job deployment script, Cloud Monitoring log-match alerts, product funnel/feedback events, private beta playbook, and release readiness/rollback checklist.
+- Product events cover project creation, completed review, plan approval, successful render, successful video download, and a rating/category submission. Events and feedback contain no prompt/script/free text, have a 90-day TTL, and are removed during project/account cleanup. The privacy page and API/DB docs were updated.
+- `npm run typecheck`, `npm run build`, `git diff --check`, Firestore index JSON parsing, and deployment script `bash -n` passed. Vite retains the existing large-bundle warning (856 kB).
+- The feedback client type errors found during typecheck were corrected. The final build passed after that change.
+- Live staging/production deployment and the beta were not run: this workspace has Docker but no `gcloud`, Terraform, or Wrangler CLI, and no actual project IDs, domains, credentials, notification channels, or beta cohort are configured. Use [`infra/deploy/README.md`](./infra/deploy/README.md), [`infra/monitoring/README.md`](./infra/monitoring/README.md), [`BETA_PLAYBOOK.md`](./BETA_PLAYBOOK.md), and [`RELEASE_READINESS.md`](./RELEASE_READINESS.md) for the next environment-specific steps.
+- Plan status: 15.1–15.4 repo preparation/implementation marked complete. 15.5 private beta and 15.6 final launch review remain open until deployed runtime evidence, Phase 5 voice/renderer decisions, accessibility review, cohort results, and release-owner approval are recorded.
+- Before continuing, inspect `git status`, commit the Phase 8 changes, then push `main` if GitHub authentication is available. Do not enable paid production generation based on placeholders in the environment examples.
+
 ## Latest continuation checkpoint — November 29, 2026
 
 - The user requested the complete Phase 4 batch (Steps 11.1–11.9). This batch adds the versioned plan/scene schema, deterministic mock story/coding planners, plan API and persistence, editor/reordering/versioned saves, hash-bound approval, and an independently gated Gemini planner.

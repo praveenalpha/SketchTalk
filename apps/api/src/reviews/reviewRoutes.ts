@@ -13,6 +13,7 @@ import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchta
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
+import { recordProductEvent } from '../analytics/productEvents.js';
 import { getBriefReviewer } from './briefReviewerProvider.js';
 
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
@@ -362,6 +363,11 @@ export function registerReviewRoutes(app: FastifyInstance): void {
     const { projectId } = request.params;
     if (!projectIdPattern.test(projectId)) throw notFound();
     const result = await createReview(app, projectId, user.uid, request.body);
+    if (!result.cached && result.statusCode === 201 && result.isCurrent) {
+      await recordProductEvent(getFirebaseAdminFirestore(), request.log, 'review_completed', user.uid, projectId, {
+        findingCount: result.review.findings.length,
+      });
+    }
     return reply.code(result.statusCode).send({ review: result.review, cached: result.cached, isCurrent: result.isCurrent });
   });
 

@@ -9,6 +9,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
+import { recordProductEvent } from '../analytics/productEvents.js';
 
 type MediaPurpose = 'preview' | 'download' | 'captions';
 type MediaClaims = { uid: string; projectId: string; generationId: string; media: 'video' | 'captions'; purpose: MediaPurpose; exp: number };
@@ -205,6 +206,15 @@ export function registerArtifactMediaRoutes(app: FastifyInstance): void {
         .header('x-content-type-options', 'nosniff');
       if (data.contentLength !== undefined) reply.header('content-length', data.contentLength);
       if (data.contentRange) reply.header('content-range', data.contentRange);
+      if (isVideo && claims.purpose === 'download') {
+        reply.raw.once('finish', () => {
+          if (reply.raw.statusCode >= 200 && reply.raw.statusCode < 300) {
+            void recordProductEvent(getFirebaseAdminFirestore(), request.log, 'video_downloaded', claims.uid, claims.projectId, {
+              bytesTransferred: data.contentLength ?? mediaSize,
+            }, claims.generationId);
+          }
+        });
+      }
       return reply.send(data.stream);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'media_unavailable') throw error;
