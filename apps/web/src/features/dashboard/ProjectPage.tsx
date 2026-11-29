@@ -46,6 +46,7 @@ const reviewSeverityLabels: Record<ReviewFinding['severity'], string> = {
   suggestion: 'Suggestion',
   concern: 'Check this',
 };
+const maxIdeaChatMessages = 40;
 
 export function ProjectPage({ projectId }: { projectId: string }) {
   const { user } = useAuth();
@@ -175,7 +176,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
 
   const sendIdeaMessage = async (rawMessage = ideaInput) => {
     const text = rawMessage.trim();
-    if (!user || !text || isSendingIdea || [...text].length > 1200 || ideaMessages.length >= 12) return;
+    if (!user || !text || isSendingIdea || [...text].length > 1200 || ideaMessages.length >= maxIdeaChatMessages) return;
     const userMessage: IdeaChatMessage = { role: 'user', content: text };
     const pendingMessages = [...ideaMessages, userMessage];
     setIdeaMessages(pendingMessages);
@@ -632,14 +633,14 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 {speechMessage && <p className="project-review-loading" role="status">{speechMessage}</p>}
                 <form className="idea-chat-composer" onSubmit={(event) => { event.preventDefault(); void sendIdeaMessage(); }}>
                   <label className="visually-hidden" htmlFor="idea-chat-input">Describe your video idea or ask for suggestions</label>
-                  <textarea id="idea-chat-input" rows={3} maxLength={2400} value={ideaInput} onChange={(event) => setIdeaInput(event.target.value)} placeholder="For example: I want a fun story about a clever crow for children around 10…" disabled={isSendingIdea || ideaMessages.length >= 12} />
+                  <textarea id="idea-chat-input" rows={3} maxLength={2400} value={ideaInput} onChange={(event) => setIdeaInput(event.target.value)} placeholder="For example: I want a fun story about a clever crow for children around 10…" disabled={isSendingIdea || ideaMessages.length >= maxIdeaChatMessages} />
                   <div className="idea-chat-composer-actions">
-                    <button className="project-edit-button" type="button" onClick={startVoiceInput} disabled={isSendingIdea || isListening || ideaMessages.length >= 12} aria-label="Speak your idea">{isListening ? 'Listening…' : '🎙 Speak'}</button>
+                    <button className="project-edit-button" type="button" onClick={startVoiceInput} disabled={isSendingIdea || isListening || ideaMessages.length >= maxIdeaChatMessages} aria-label="Speak your idea">{isListening ? 'Listening…' : '🎙 Speak'}</button>
                     <span className="idea-chat-count">{[...ideaInput].length} / 1,200</span>
-                    <button className="dashboard-primary-action" type="submit" disabled={isSendingIdea || !ideaInput.trim() || [...ideaInput.trim()].length > 1200 || ideaMessages.length >= 12}>{isSendingIdea ? 'Thinking…' : 'Send idea'}</button>
+                    <button className="dashboard-primary-action" type="submit" disabled={isSendingIdea || !ideaInput.trim() || [...ideaInput.trim()].length > 1200 || ideaMessages.length >= maxIdeaChatMessages}>{isSendingIdea ? 'Thinking…' : 'Send idea'}</button>
                   </div>
                 </form>
-                {ideaMessages.length >= 12 && <button type="button" className="project-edit-button" onClick={() => { setIdeaMessages([]); setIdeaIdeas([]); setIdeaChatError(null); }}>Start a new chat</button>}
+                {ideaMessages.length >= maxIdeaChatMessages && <button type="button" className="project-edit-button" onClick={() => { setIdeaMessages([]); setIdeaIdeas([]); setIdeaChatError(null); }}>Start a new chat</button>}
                 <p className="idea-chat-privacy">This chat stays in this browser session and is not saved to your project. With live Gemini enabled, sending a message also sends this project’s title, saved description, and target length to Google. Free-tier content may be used to improve Google products, so avoid sensitive or identifying details. Speech recognition is handled by your browser and may use a remote speech service; the transcript stays in the composer until you send it. You can always type instead.</p>
               </div>
               <div className="project-review-divider"><span>ADVISORY REVIEW</span></div>

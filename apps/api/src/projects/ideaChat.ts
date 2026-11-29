@@ -8,6 +8,7 @@ type Idea = { title: string; description: string };
 type ChatResult = { reply: string; ideas: Idea[] };
 
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
+const maxConversationMessages = 40;
 const outputSchema = {
   type: 'OBJECT',
   properties: {
@@ -33,7 +34,7 @@ function parseMessages(value: unknown): ChatMessage[] {
     throw fail(422, 'validation_failed', 'Validation failed', 'Send a conversation message to continue.');
   }
   const messages = value.messages;
-  if (messages.length < 1 || messages.length > 12) {
+  if (messages.length < 1 || messages.length > maxConversationMessages) {
     throw fail(422, 'validation_failed', 'Validation failed', 'The conversation is too long. Start a new idea chat.');
   }
   const parsed: ChatMessage[] = [];

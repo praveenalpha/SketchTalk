@@ -693,7 +693,7 @@ Requires Firebase authentication and project ownership. Sends a short, in-memory
 }
 ```
 
-Messages alternate roles, contain 1–1,200 trimmed Unicode code points each, and the request contains at most 12 messages ending in a user message. The API accepts at most three ideas.
+Messages alternate roles, contain 1–1,200 trimmed Unicode code points each, and the request contains at most 40 messages (up to 20 back-and-forth turns), ending in a user message. The API accepts at most three ideas.
 
 **Response — `200 OK`**
 
