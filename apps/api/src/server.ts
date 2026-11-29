@@ -140,6 +140,9 @@ export function buildServer(): FastifyInstance {
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
+      if (error.statusCode >= 500) {
+        request.log.error({ event: 'api_request_failed', severity: 'ERROR', requestId: request.id, code: error.code, statusCode: error.statusCode }, 'API request failed.');
+      }
       return reply
         .code(error.statusCode)
         .type('application/problem+json')
@@ -155,7 +158,7 @@ export function buildServer(): FastifyInstance {
       : 500;
 
     if (statusCode >= 500) {
-      request.log.error({ code: 'internal_error' }, 'Request failed');
+      request.log.error({ event: 'api_request_failed', severity: 'ERROR', requestId: request.id, code: 'internal_error', statusCode }, 'Request failed');
     }
 
     const isClientError = statusCode < 500;

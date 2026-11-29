@@ -17,6 +17,11 @@ const idempotencyKeyPattern = /^[A-Za-z0-9._:-]{8,128}$/u;
 const generationLimit = 10;
 const outputProfile = Object.freeze({ format: 'mp4', width: 1280, height: 720, frameRate: 24 });
 
+function spendAlertThreshold(): number {
+  const value = Number(process.env.GENERATION_SPEND_ALERT_THRESHOLD_PERCENT ?? 80);
+  return Number.isSafeInteger(value) && value >= 50 && value <= 100 ? value : 80;
+}
+
 function notFound(): ApiError { return new ApiError(404, 'not_found', 'Not Found', 'The requested resource was not found.'); }
 function validation(detail: string): ApiError { return new ApiError(422, 'validation_failed', 'Validation failed', detail); }
 function unavailable(): ApiError { return new ApiError(503, 'generation_unavailable', 'Generation unavailable', 'The generation service could not be reached. Please try again.'); }
@@ -270,8 +275,23 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
           updatedAt: now,
         }, { merge: true });
         transaction.update(projectRef, { currentGenerationId: generationId, workflowStage: 'generating', updatedAt: now });
-        return { id: generationId, data: generationData as Record<string, unknown>, cached: false };
+        const projectedGlobalCostMicros = globalReservedCost + globalCommittedCost + reservedCostMicrosUsd;
+        return {
+          id: generationId, data: generationData as Record<string, unknown>, cached: false,
+          globalSpendRatioPercent: spendPolicy.globalMonthlyCapMicros === Number.MAX_SAFE_INTEGER
+            ? 0 : Math.floor(projectedGlobalCostMicros / spendPolicy.globalMonthlyCapMicros * 100),
+          projectedGlobalCostMicros,
+        };
       });
+
+      if (result.globalSpendRatioPercent !== undefined && outputMode === 'provider' && result.globalSpendRatioPercent >= spendAlertThreshold()) {
+        request.log.warn({
+          event: 'generation_spend_threshold', severity: 'WARNING', scope: 'global_month',
+          month: usageMonth, projectedCostUsd: result.projectedGlobalCostMicros / 1_000_000,
+          capUsd: spendPolicy.globalMonthlyCapMicros / 1_000_000,
+          utilizationPercent: result.globalSpendRatioPercent,
+        }, 'Generation spending is near the configured global cap.');
+      }
 
       await dispatchGenerationTaskNow(projectId, result.id);
       const generationSnapshot = await projectRef.collection('generations').doc(result.id).get();

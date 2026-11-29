@@ -103,7 +103,7 @@ async function purgeProject(jobRef: FirebaseFirestore.DocumentReference, job: De
 }
 
 async function run(): Promise<void> {
-  if (emulatorHost) console.info('Using Firestore emulator for project cleanup.');
+  if (emulatorHost) console.info(JSON.stringify({ event: 'project_cleanup_environment', severity: 'INFO', firestoreEmulator: true }));
   const due = await firestore.collectionGroup('projectDeletionJobs')
     .where('status', '==', 'scheduled')
     .where('nextAttemptAt', '<=', now)
@@ -130,7 +130,9 @@ async function run(): Promise<void> {
       deferred += 1;
     }
   }
-  console.info(JSON.stringify({ scanned: refs.size, completed, deferred }));
+  const severity = deferred > 0 ? 'WARNING' : 'INFO';
+  console.info(JSON.stringify({ event: 'project_deletion_cleanup', severity, scanned: refs.size, completed, deferred }));
+  if (deferred > 0) process.exitCode = 1;
 }
 
 await run();

@@ -81,7 +81,9 @@ async function run(): Promise<void> {
       deferred += 1;
     }
   }
-  console.info(JSON.stringify({ scanned: refs.size, completed, deferred }));
+  const severity = deferred > 0 ? 'WARNING' : 'INFO';
+  console.info(JSON.stringify({ event: 'account_deletion_cleanup', severity, scanned: refs.size, completed, deferred }));
+  if (deferred > 0) process.exitCode = 1;
 }
 
 await run();

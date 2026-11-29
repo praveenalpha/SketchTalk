@@ -128,8 +128,16 @@ async function scheduleAfterActiveLease(generationId: string): Promise<void> {
 }
 
 /** One-shot scheduled drain. Task names are deterministic, making concurrent dispatchers safe. */
-export async function dispatchPendingGenerationOutbox(limit = 100): Promise<{ scanned: number; dispatched: number; deferred: number; failed: number; configured: boolean }> {
-  if (!isCloudTasksGenerationDispatchConfigured()) return { scanned: 0, dispatched: 0, deferred: 0, failed: 0, configured: false };
+export async function dispatchPendingGenerationOutbox(limit = 100): Promise<{
+  scanned: number; dispatched: number; deferred: number; failed: number; configured: boolean;
+  oldestQueueAgeSeconds: number; queueAgeThresholdExceeded: boolean;
+}> {
+  const threshold = Number(process.env.GENERATION_QUEUE_AGE_ALERT_SECONDS ?? 300);
+  const queueAgeAlertSeconds = Number.isSafeInteger(threshold) && threshold >= 30 ? threshold : 300;
+  if (!isCloudTasksGenerationDispatchConfigured()) return {
+    scanned: 0, dispatched: 0, deferred: 0, failed: 0, configured: false,
+    oldestQueueAgeSeconds: 0, queueAgeThresholdExceeded: false,
+  };
   const db = getFirebaseAdminFirestore();
   const now = Timestamp.now();
   const [pending, dispatched] = await Promise.all([
@@ -137,6 +145,11 @@ export async function dispatchPendingGenerationOutbox(limit = 100): Promise<{ sc
     db.collection('generationQueue').where('dispatchState', '==', 'dispatched').where('nextAttemptAt', '<=', now).orderBy('nextAttemptAt', 'asc').limit(limit).get(),
   ]);
   const documents = new Map([...pending.docs, ...dispatched.docs].map((document) => [document.id, document]));
+  const nowMs = Date.now();
+  const oldestQueueAgeSeconds = documents.size === 0 ? 0 : Math.max(0, ...[...documents.values()].map((document) => {
+    const createdAt = document.get('createdAt');
+    return createdAt instanceof Timestamp ? Math.floor((nowMs - createdAt.toMillis()) / 1000) : 0;
+  }));
   let dispatchedCount = 0;
   let deferred = 0;
   let failed = 0;
@@ -170,6 +183,10 @@ export async function dispatchPendingGenerationOutbox(limit = 100): Promise<{ sc
       failed += 1;
     }
   }
-  return { scanned: documents.size, dispatched: dispatchedCount, deferred, failed, configured: true };
+  return {
+    scanned: documents.size, dispatched: dispatchedCount, deferred, failed, configured: true,
+    oldestQueueAgeSeconds,
+    queueAgeThresholdExceeded: oldestQueueAgeSeconds >= queueAgeAlertSeconds,
+  };
 }
 

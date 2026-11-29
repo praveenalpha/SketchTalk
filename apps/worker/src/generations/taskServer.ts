@@ -25,7 +25,12 @@ async function isAuthorized(authorization: string | undefined): Promise<boolean>
 }
 
 export function buildGenerationWorkerServer() {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+  const app = Fastify({
+    logger: {
+      level: process.env.LOG_LEVEL ?? 'info',
+      redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-api-key'], censor: '[REDACTED]' },
+    },
+  });
   app.get('/healthz', async () => ({ status: 'ok', service: 'sketchtalk-generation-worker' }));
   app.post('/tasks/generate', async (request, reply) => {
     if (!await isAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'unauthorized' });
@@ -39,7 +44,7 @@ export function buildGenerationWorkerServer() {
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof RetryableGenerationError) return reply.code(503).send({ error: 'retryable_generation_failure' });
-      request.log.error({ code: 'generation_task_failed' }, 'Generation task failed safely.');
+      request.log.error({ event: 'generation_task_failed', severity: 'ERROR', code: 'generation_task_failed', projectId: body.projectId, generationId: body.generationId }, 'Generation task failed safely.');
       return reply.code(500).send({ error: 'generation_failed' });
     }
   });

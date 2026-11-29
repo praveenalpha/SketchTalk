@@ -506,6 +506,7 @@ async function settleSuccess(
 }
 
 export async function processGenerationTask(task: GenerationTask): Promise<'processed' | 'duplicate' | 'finished'> {
+  const startedAt = Date.now();
   if (!safeId(task.projectId, 'prj') || !safeId(task.generationId, 'gen')) throw new Error('generation_task_invalid');
   const lookup = await firestore.collection('generationLookup').doc(task.generationId).get();
   if (!lookup.exists || lookup.get('projectId') !== task.projectId || typeof lookup.get('ownerUid') !== 'string') throw new Error('generation_task_not_found');
@@ -603,6 +604,12 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
       return 'finished';
     }
     await firestore.collection('generationQueue').doc(task.generationId).set({ dispatchState: 'completed', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    console.info(JSON.stringify({
+      event: 'generation_completed', severity: 'INFO', projectId: task.projectId,
+      generationId: task.generationId, attemptCount: claim.generationData.attemptCount,
+      renderDurationMs: usageSummary.renderDurationMs, elapsedMs: Date.now() - startedAt,
+      artifactBytes: videoBytes.byteLength, demoMode: claim.generationData.demoMode === true,
+    }));
     return 'processed';
   } catch (error) {
     if (error instanceof RetryableGenerationError) throw error;
@@ -622,6 +629,12 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
       errorCode = 'render_failed';
       retryable = true;
     }
+    console.error(JSON.stringify({
+      event: 'generation_failed', severity: retryable ? 'WARNING' : 'ERROR',
+      projectId: task.projectId, generationId: task.generationId, stage,
+      code: errorCode, retryable, attemptCount: claim.generationData.attemptCount,
+      elapsedMs: Date.now() - startedAt,
+    }));
     await failGeneration(task, claim.ownerUid, claim.leaseId, { ...claim.generationData, attemptCount: claim.generationData.attemptCount }, errorCode, stage, retryable);
     return 'finished';
   } finally {
@@ -631,7 +644,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
 
 export async function runLocalGenerationWorker(): Promise<void> {
   if (process.env.NODE_ENV === 'production') throw new Error('The local fake worker cannot run in production.');
-  console.info('SketchTalk local generation worker is polling the Firestore outbox.');
+  console.info(JSON.stringify({ event: 'local_generation_worker_started', severity: 'INFO', mode: 'local-fake' }));
   let stopping = false;
   process.once('SIGINT', () => { stopping = true; });
   process.once('SIGTERM', () => { stopping = true; });
@@ -646,7 +659,7 @@ export async function runLocalGenerationWorker(): Promise<void> {
       try {
         await processGenerationTask({ projectId: projectIdValue, generationId });
       } catch (error) {
-        if (!(error instanceof RetryableGenerationError)) console.error(JSON.stringify({ code: 'generation_worker_failed' }));
+        if (!(error instanceof RetryableGenerationError)) console.error(JSON.stringify({ event: 'local_generation_worker_failed', severity: 'ERROR', code: 'generation_worker_failed', projectId: projectIdValue, generationId }));
       }
     }
     await sleep(1000);

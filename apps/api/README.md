@@ -56,6 +56,14 @@ npm run cleanup:deleted-accounts --workspace @sketchtalk/worker
 
 The media cleanup job removes artifacts after 30 days and retries queued private-prefix deletion. It also removes stale `sketchtalk-generation-*` temp directories older than 24 hours from the host temp directory. Project deletion hides data immediately and purges it after a 30-day recovery window. Account deletion can be cancelled during its 30-day grace period; after expiry the worker removes media, server-only queue/lookup records, and user Firestore data, then deletes the Firebase Auth account. Keep these jobs scheduled and alert on nonzero deferred counts. Local `.env.api.local` should set `PUBLIC_API_BASE_URL=http://127.0.0.1:8081`; production uses the deployed API origin.
 
+## Operational logging and alerts
+
+API and task-worker logs are structured JSON. API request/error events include a server request ID and stable safe code; authorization headers are redacted, media token paths are masked, and user text/provider responses are not logged. Generation worker events report opaque project/generation IDs, stage, elapsed/render duration, attempt count, safe failure code, and artifact byte size. Scheduled cleanup and dispatch jobs emit an `event`, severity, and bounded counters; they exit nonzero if dispatch/cleanup work failed or the alert threshold was exceeded.
+
+- Queue age warning: set `GENERATION_QUEUE_AGE_ALERT_SECONDS` (default 300). `dispatch:generation-outbox` exits nonzero when oldest due queue age reaches this value or delivery failures occur.
+- Spend warning: set `GENERATION_SPEND_ALERT_THRESHOLD_PERCENT` (default 80; allowed 50–100). Provider generation logs `generation_spend_threshold` when a new reservation projects global monthly estimated usage at or above that percentage of the configured cap.
+- Configure the hosting platform's log-based alerting to notify an operator on structured `WARNING`/`ERROR` records. For Google Cloud Logging, useful filters are `jsonPayload.event="generation_spend_threshold"`, `jsonPayload.event="generation_failed" AND severity>=WARNING`, `jsonPayload.event="generation_outbox_dispatch" AND severity>=WARNING`, and cleanup events with `severity>=WARNING`. Route alerts to an actively monitored channel; logs do not send notifications by themselves.
+
 ## Brief review providers
 
 Review requests use the deterministic local mock by default (`BRIEF_REVIEW_PROVIDER=mock`) and make no external model call. To enable live Gemini review, use the fixed `gemini-2.5-flash-lite` model and set `BRIEF_REVIEW_PROVIDER=gemini`, `GEMINI_API_KEY`, and `GEMINI_PAID_SERVICE_CONFIRMED=true`. Use an API key from a Google Cloud project with active billing; the API cannot verify billing status from the key itself. Keep the key in the ignored `.env.api.local` for local development and use Google Secret Manager or the hosting platform's secret store in production. Never put it in a web `VITE_*` variable or commit it.

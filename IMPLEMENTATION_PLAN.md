@@ -244,7 +244,7 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 
 ### Phase 8 — Release preparation
 
-- [ ] **15.1 Add operational logging and alerts.** Track request IDs, safe error codes, queue age, render failures, and cost thresholds.
+- [x] **15.1 Add operational logging and alerts.** Emit structured request/error, queue age, render failure, cleanup retry, and cost threshold events without logging user content or credentials.
 - [ ] **15.2 Configure staging environments.** Separate Firebase, secrets, storage, and service accounts from production.
 - [ ] **15.3 Deploy the public site/API/worker.** Choose the hosting providers and region from the recorded architecture decisions.
 - [ ] **15.4 Add product funnel events.** Measure project creation, review, approval, successful render, download, and user feedback without collecting unnecessary content.
@@ -260,6 +260,8 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 - Renderer and encoding approach.
 - Video object storage provider and retention period.
 - Deployment region and monthly/per-user cost caps.
+
+**Step 15.1 implementation:** API logs are structured JSON with server request IDs and safe codes; signed media tokens and authorization headers are redacted. Generation completion/failure events carry opaque project/generation IDs, stage, attempts, elapsed/render time, artifact bytes, and safe outcome only. Cleanup and scheduled outbox commands emit named events with `INFO`/`WARNING`/`ERROR` severity and return nonzero when delivery failures, queue-age alerts, or cleanup retries require operator attention. The dispatcher measures the oldest due outbox row and warns at `GENERATION_QUEUE_AGE_ALERT_SECONDS` (default 300s). Accepted provider requests emit `generation_spend_threshold` when projected global monthly estimated spend reaches `GENERATION_SPEND_ALERT_THRESHOLD_PERCENT` (default 80%). Configure platform log-based alerts for warning/error severities and route them to an operator; application logs alone do not send notifications. Typecheck/build and safe-log inspection are the acceptance checks.
 
 These choices do not block the directory scaffold. They must be resolved at the numbered steps that need them, before connecting the relevant paid or production service.
 
