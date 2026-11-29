@@ -11,6 +11,7 @@ import type { PlanScene } from '@sketchtalk/contracts/scenePolicy';
 import { computePlanContentHash } from '@sketchtalk/contracts/planHash';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import ffprobeInstaller from '@ffprobe-installer/ffprobe';
+import { GoogleAuth } from 'google-auth-library';
 import { GoogleCloudTtsProvider } from '../narration/GoogleCloudTtsProvider.js';
 import { ElevenLabsTtsProvider } from '../narration/ElevenLabsTtsProvider.js';
 import { TtsProviderError, type TtsProvider } from '../narration/TtsProvider.js';
@@ -85,9 +86,19 @@ function getConfiguredTts(outputMode: unknown): { provider: TtsProvider; voiceId
     return { provider: new ElevenLabsTtsProvider(apiKey), voiceId, modelId: process.env.GENERATION_ELEVENLABS_MODEL_ID ?? 'eleven_multilingual_v2' };
   }
   if (selectedProvider === 'google') {
-    const accessToken = process.env.GOOGLE_CLOUD_TTS_ACCESS_TOKEN;
-    if (!accessToken) throw new Error('tts_configuration_missing');
-    return { provider: new GoogleCloudTtsProvider(accessToken), voiceId: '', modelId: 'google-cloud-tts' };
+    const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
+    return {
+      provider: new GoogleCloudTtsProvider(async () => {
+        const client = await googleAuth.getClient();
+        let token;
+        try { token = await client.getAccessToken(); }
+        catch { throw new TtsProviderError('tts_provider_unavailable', 'Google Cloud TTS credentials are temporarily unavailable.', 'safe', 'none'); }
+        if (!token.token) throw new Error('Google Cloud TTS access token is unavailable.');
+        return token.token;
+      }),
+      voiceId: '',
+      modelId: 'google-cloud-tts',
+    };
   }
   throw new Error('tts_configuration_missing');
 }

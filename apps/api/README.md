@@ -31,9 +31,18 @@ The local worker polls the Firestore outbox. MP4 and VTT files stay under the ig
 
 ## Cloud Tasks and private storage
 
-For production, set `GENERATION_MODE=provider` for API and worker. Configure `CLOUD_TASKS_PROJECT_ID`, `CLOUD_TASKS_LOCATION`, `CLOUD_TASKS_QUEUE`, `GENERATION_WORKER_URL`, and `GENERATION_WORKER_SERVICE_ACCOUNT`. Create the queue with a maximum of three attempts and bounded exponential backoff; task bodies contain only project and generation IDs. Grant the task service account `roles/run.invoker` on the private worker service.
+For production, set `GENERATION_MODE=provider` for API and worker. Configure `CLOUD_TASKS_PROJECT_ID`, `CLOUD_TASKS_LOCATION`, `CLOUD_TASKS_QUEUE`, `GENERATION_WORKER_URL`, and `GENERATION_WORKER_SERVICE_ACCOUNT`. The API rejects generation requests with `503` if these delivery settings are incomplete. Create the queue with a maximum of three attempts and bounded exponential backoff; task bodies contain only project and generation IDs. Grant the API runtime identity permission to enqueue Cloud Tasks, and grant the task service account `roles/run.invoker` on the private worker service.
 
-Configure a private R2 bucket using `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. The worker stores owner/project/generation-prefixed object keys and verifies media before marking a generation ready. Paid TTS is separately gated by provider acknowledgement and server-side credentials. Voice/provider, renderer, and storage decisions remain provisional until Phase 5 listening/export review is complete; do not enable provider mode for public traffic yet.
+Deploy `infra/firebase/firestore.indexes.json`, build the API image, and run the one-shot outbox command as a scheduled Cloud Run Job at least once per minute:
+
+```sh
+npm run build --workspace @sketchtalk/api
+npm run dispatch:generation-outbox --workspace @sketchtalk/api
+```
+
+The dispatcher drains due pending outbox rows, retries enqueue failures with capped backoff, and watches dispatched tasks so abandoned/expired worker leases can be redelivered. This runs independently of the browser; status polling remains a user-facing progress mechanism and recovery path.
+
+Configure a private R2 bucket using `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. The worker stores owner/project/generation-prefixed object keys and verifies media before marking a generation ready. Paid TTS is separately gated by provider acknowledgement and server-side credentials. For Google Cloud TTS, use the worker's runtime service identity with the required Text-to-Speech API permission; the worker uses Application Default Credentials and refreshes access tokens automatically. Voice/provider, renderer, and storage decisions remain provisional until Phase 5 listening/export review is complete; do not enable provider mode for public traffic yet.
 
 ## Brief review providers
 

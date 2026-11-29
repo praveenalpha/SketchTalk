@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { CloudTasksClient } from '@google-cloud/tasks';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { generationErrorMessages, parseGenerationResource } from '@sketchtalk/contracts/generationPolicy';
 import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
@@ -9,13 +8,13 @@ import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
 import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
 import { computePlanContentHash } from '../plans/planHash.js';
+import { dispatchGenerationTaskNow, isCloudTasksGenerationDispatchConfigured } from './outboxDispatcher.js';
 
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
 const planIdPattern = /^pln_[A-Za-z0-9_-]{16}$/u;
 const idempotencyKeyPattern = /^[A-Za-z0-9._:-]{8,128}$/u;
 const generationLimit = 10;
 const outputProfile = Object.freeze({ format: 'mp4', width: 1280, height: 720, frameRate: 24 });
-const cloudTasksClient = new CloudTasksClient();
 
 function notFound(): ApiError { return new ApiError(404, 'not_found', 'Not Found', 'The requested resource was not found.'); }
 function validation(detail: string): ApiError { return new ApiError(422, 'validation_failed', 'Validation failed', detail); }
@@ -43,7 +42,12 @@ function parseCreateBody(input: unknown): { planId: string; planHash: string } {
 }
 
 function getGenerationMode(): 'local_demo' | 'provider' {
-  if (process.env.GENERATION_MODE === 'provider') return 'provider';
+  if (process.env.GENERATION_MODE === 'provider') {
+    if (process.env.NODE_ENV === 'production' && !isCloudTasksGenerationDispatchConfigured()) {
+      throw new ApiError(503, 'generation_unavailable', 'Generation unavailable', 'The generation service is not configured.');
+    }
+    return 'provider';
+  }
   if (process.env.NODE_ENV !== 'production' && (process.env.GENERATION_MODE === undefined || process.env.GENERATION_MODE === 'local-fake')) return 'local_demo';
   throw new ApiError(503, 'generation_unavailable', 'Generation unavailable', 'The generation service is not configured.');
 }
@@ -97,43 +101,6 @@ function resource(id: string, data: Record<string, unknown>): GenerationResource
     });
   } catch {
     throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The generation status could not be read.');
-  }
-}
-
-async function enqueueCloudTask(projectId: string, generationId: string): Promise<void> {
-  const project = process.env.CLOUD_TASKS_PROJECT_ID;
-  const location = process.env.CLOUD_TASKS_LOCATION;
-  const queue = process.env.CLOUD_TASKS_QUEUE;
-  const workerUrl = process.env.GENERATION_WORKER_URL;
-  const serviceAccountEmail = process.env.GENERATION_WORKER_SERVICE_ACCOUNT;
-  if (!project || !location || !queue || !workerUrl || !serviceAccountEmail) return;
-
-  const db = getFirebaseAdminFirestore();
-  const parent = cloudTasksClient.queuePath(project, location, queue);
-  const name = `${parent}/tasks/${generationId}`;
-  const body = Buffer.from(JSON.stringify({ projectId, generationId })).toString('base64');
-  try {
-    await cloudTasksClient.createTask({
-      parent,
-      task: {
-        name,
-        httpRequest: {
-          httpMethod: 'POST',
-          url: `${workerUrl.replace(/\/+$/u, '')}/tasks/generate`,
-          headers: { 'Content-Type': 'application/json' },
-          body,
-          oidcToken: { serviceAccountEmail, audience: workerUrl },
-        },
-      },
-    });
-    await db.collection('generationQueue').doc(generationId).set({ dispatchedAt: FieldValue.serverTimestamp(), dispatchState: 'dispatched' }, { merge: true });
-  } catch (error) {
-    const code = isRecord(error) ? error.code : undefined;
-    if (code === 6 || code === 'ALREADY_EXISTS') {
-      await db.collection('generationQueue').doc(generationId).set({ dispatchedAt: FieldValue.serverTimestamp(), dispatchState: 'dispatched' }, { merge: true });
-      return;
-    }
-    // Leave the transactional outbox record pending for the local dispatcher or operations retry.
   }
 }
 
@@ -242,7 +209,7 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
         transaction.create(generationRef, generationData);
         transaction.create(idempotencyRef, { requestHash, generationId, createdAt: now });
         transaction.create(lookupRef, { ownerUid: user.uid, projectId, generationId, createdAt: now });
-        transaction.create(queueRef, { projectId, generationId, dispatchState: 'pending', createdAt: now });
+        transaction.create(queueRef, { projectId, generationId, dispatchState: 'pending', nextAttemptAt: Timestamp.now(), createdAt: now });
         transaction.set(usageRef, {
           month: monthKey(),
           reservedCount: reservedCount + 1,
@@ -254,7 +221,7 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
         return { id: generationId, data: generationData as Record<string, unknown>, cached: false };
       });
 
-      await enqueueCloudTask(projectId, result.id);
+      await dispatchGenerationTaskNow(projectId, result.id);
       const generationSnapshot = await projectRef.collection('generations').doc(result.id).get();
       if (!generationSnapshot.exists) throw unavailable();
       const generation = resource(result.id, generationSnapshot.data()!);
@@ -286,7 +253,7 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
       const nextAttemptAt = expiredLease ? Timestamp.now() : queueSnapshot.get('nextAttemptAt');
       if ((status === 'queued' || expiredLease) && dispatchState === 'pending'
         && (!(nextAttemptAt instanceof Timestamp) || nextAttemptAt.toMillis() <= Date.now())) {
-        await enqueueCloudTask(projectId, generationId);
+        await dispatchGenerationTaskNow(projectId, generationId);
       }
       return reply.code(200).send({ generation: resource(generationId, snapshot.data()!) });
     } catch (error) {

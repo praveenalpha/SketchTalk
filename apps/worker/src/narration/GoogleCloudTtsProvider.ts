@@ -4,15 +4,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Google Cloud TTS adapter for local voice auditions; receives a short-lived OAuth access token. */
+/** Google Cloud TTS adapter; production workers may supply a refreshable service-identity token source. */
 export class GoogleCloudTtsProvider implements TtsProvider {
   readonly providerId = 'google-cloud-tts';
 
   constructor(
-    private readonly accessToken: string,
+    private readonly accessToken: string | (() => Promise<string>),
     private readonly options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
   ) {
-    if (!accessToken.trim()) throw new TtsProviderError('tts_configuration_missing', 'Google Cloud TTS credentials are not configured.', 'never', 'none');
+    if (typeof accessToken === 'string' && !accessToken.trim()) throw new TtsProviderError('tts_configuration_missing', 'Google Cloud TTS credentials are not configured.', 'never', 'none');
   }
 
   async synthesize(request: TtsRequest): Promise<TtsResult> {
@@ -22,11 +22,20 @@ export class GoogleCloudTtsProvider implements TtsProvider {
       throw new TtsProviderError('tts_input_invalid', 'Narration text or voice settings are invalid.', 'never', 'none');
     }
 
+    let token: string;
+    try {
+      token = typeof this.accessToken === 'string' ? this.accessToken.trim() : (await this.accessToken()).trim();
+      if (!token) throw new Error('Empty access token.');
+    } catch (error) {
+      if (error instanceof TtsProviderError) throw error;
+      throw new TtsProviderError('tts_configuration_missing', 'Google Cloud TTS credentials are not available.', 'never', 'none');
+    }
+
     let response: Response;
     try {
       response = await (this.options.fetchImpl ?? fetch)('https://texttospeech.googleapis.com/v1/text:synthesize', {
         method: 'POST',
-        headers: { authorization: `Bearer ${this.accessToken.trim()}`, 'content-type': 'application/json', accept: 'application/json' },
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({
           input: { text },
           voice: { languageCode: locale, name: request.voiceId },
