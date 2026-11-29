@@ -27,7 +27,7 @@ npm run dev:web
 npm run generation-worker:local --workspace @sketchtalk/worker
 ```
 
-The local worker polls the Firestore outbox. MP4 and VTT files stay under the ignored `apps/worker/generation-output/` directory and are not served publicly. The current UI shows persisted progress and completion; authorized preview/download URLs are the next roadmap phase.
+The local worker polls the Firestore outbox. MP4 and VTT files stay under the ignored `apps/worker/generation-output/` directory and are not served publicly. Ready videos can be previewed with captions and downloaded through owner-checked, five-minute API proxy URLs.
 
 ## Cloud Tasks and private storage
 
@@ -42,7 +42,19 @@ npm run dispatch:generation-outbox --workspace @sketchtalk/api
 
 The dispatcher drains due pending outbox rows, retries enqueue failures with capped backoff, and watches dispatched tasks so abandoned/expired worker leases can be redelivered. This runs independently of the browser; status polling remains a user-facing progress mechanism and recovery path.
 
-Configure a private R2 bucket using `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. The worker stores owner/project/generation-prefixed object keys and verifies media before marking a generation ready. Paid TTS is separately gated by provider acknowledgement and server-side credentials. For Google Cloud TTS, use the worker's runtime service identity with the required Text-to-Speech API permission; the worker uses Application Default Credentials and refreshes access tokens automatically. Voice/provider, renderer, and storage decisions remain provisional until Phase 5 listening/export review is complete; do not enable provider mode for public traffic yet.
+Configure a private R2 bucket using `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. The worker stores owner/project/generation-prefixed object keys and verifies media before marking a generation ready. Production API must set `PUBLIC_API_BASE_URL` and `GENERATION_MEDIA_SIGNING_SECRET` (at least 32 random bytes) through the hosting secret manager. Paid TTS is gated by `GENERATION_PAID_SERVICES_CONFIRMED=true` on both API and worker, provider credentials on the worker, and four explicit operator estimates/caps: `GENERATION_TTS_COST_PER_1000_CHARS_USD`, `GENERATION_PER_USER_MONTHLY_SPEND_CAP_USD`, `GENERATION_GLOBAL_MONTHLY_SPEND_CAP_USD`, and `GENERATION_MAX_ESTIMATED_COST_PER_VIDEO_USD`. Generation is rejected if configuration is missing or reserved/committed estimates exceed a cap. These are estimated-cost controls, not a provider billing guarantee. For Google Cloud TTS, use the worker's runtime service identity with the required Text-to-Speech API permission; the worker uses Application Default Credentials and refreshes access tokens automatically. Voice/provider, renderer, and storage decisions remain provisional until Phase 5 listening/export review is complete; do not enable provider mode for public traffic yet.
+
+## Result media, spend limits, and account cleanup
+
+Deploy the indexes in `infra/firebase/firestore.indexes.json`. Schedule these worker commands hourly with the worker's Firebase Admin identity and private storage access:
+
+```sh
+npm run cleanup:media-artifacts --workspace @sketchtalk/worker
+npm run cleanup:deleted-projects --workspace @sketchtalk/worker
+npm run cleanup:deleted-accounts --workspace @sketchtalk/worker
+```
+
+The media cleanup job removes artifacts after 30 days and retries queued private-prefix deletion. It also removes stale `sketchtalk-generation-*` temp directories older than 24 hours from the host temp directory. Project deletion hides data immediately and purges it after a 30-day recovery window. Account deletion can be cancelled during its 30-day grace period; after expiry the worker removes media, server-only queue/lookup records, and user Firestore data, then deletes the Firebase Auth account. Keep these jobs scheduled and alert on nonzero deferred counts. Local `.env.api.local` should set `PUBLIC_API_BASE_URL=http://127.0.0.1:8081`; production uses the deployed API origin.
 
 ## Brief review providers
 
@@ -58,7 +70,7 @@ The 20-per-user daily cap is not a project-wide spending cap. Set a [Google Clou
 
 ## Project deletion and retention
 
-Project deletion hides the project immediately and retains its Firestore data for 30 days. The API returns a cleanup job ID and `purgeAfter` timestamp; the owner can query `GET /v1/project-deletions/{projectId}` for status. Deploy the Firestore indexes in `infra/firebase/firestore.indexes.json` and schedule the worker described in [`apps/worker/README.md`](../worker/README.md). If a generation references an object-storage key, the worker reports `media_cleanup_not_configured` and keeps the job pending until a storage cleanup adapter is configured.
+Project deletion hides the project immediately and retains its Firestore data and private artifacts for 30 days. The API returns a cleanup job ID and `purgeAfter` timestamp; the owner can query `GET /v1/project-deletions/{projectId}` for status. Deploy the Firestore indexes in `infra/firebase/firestore.indexes.json` and schedule the worker described in [`apps/worker/README.md`](../worker/README.md). The worker removes private object prefixes before recursively deleting project data.
 
 Firebase Admin uses Application Default Credentials for non-emulator runs. Set `FIREBASE_PROJECT_ID` and ADC via `GOOGLE_APPLICATION_CREDENTIALS` (path outside this repository) or the hosting runtime identity. Never commit service-account JSON or put it in a `VITE_*` variable. In emulator mode the API initializes with the project ID and does not need ADC.
 

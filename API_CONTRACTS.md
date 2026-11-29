@@ -342,7 +342,7 @@ Missing, deleted, and non-owned projects return the same `404 not_found`; malfor
 
 #### `DELETE /v1/projects/{projectId}`
 
-Soft-deletes the authenticated user's project in a Firestore transaction. The project is marked `isDeleted: true`, `workflowStage: "deleted"`, and receives server timestamps for `deletedAt` and `updatedAt`. It immediately disappears from `GET /v1/projects`; detail and rename calls return the same generic 404 as a missing project. Repeated deletion also returns 404. A durable cleanup job is scheduled to permanently purge the project's Firestore tree after a 30-day retention period. Cleanup status is available from `GET /v1/project-deletions/{projectId}`. If stored media exists before an object-storage cleanup adapter is configured, cleanup remains pending and reports `media_cleanup_not_configured`.
+Soft-deletes the authenticated user's project in a Firestore transaction. The project is marked `isDeleted: true`, `workflowStage: "deleted"`, and receives server timestamps for `deletedAt` and `updatedAt`. It immediately disappears from `GET /v1/projects`; detail and rename calls return the same generic 404 as a missing project. Repeated deletion also returns 404. A durable cleanup job is scheduled to permanently purge the project's private media and Firestore tree after a 30-day recovery period. Cleanup status is available from `GET /v1/project-deletions/{projectId}`.
 
 **Response — `200 OK`**
 
@@ -628,7 +628,8 @@ Allowed purpose: `preview` or `download`.
 
 ```json
 {
-  "url": "https://short-lived-signed-url.example/...",
+  "url": "https://api.example.com/media/{opaque-token}",
+  "captionsUrl": "https://api.example.com/media/{opaque-caption-token}",
   "expiresAt": "2026-11-28T11:05:00Z",
   "filename": "binary-search-explained.mp4",
   "mimeType": "video/mp4",
@@ -636,17 +637,33 @@ Allowed purpose: `preview` or `download`.
 }
 ```
 
-The URL is short-lived (proposed five minutes), bearer-like, and must not be logged or stored in Firestore. The client can request a new URL when it expires.
+The API verifies ownership before issuing both URLs. They are signed API-proxy URLs, expire after five minutes, and must not be logged or stored in Firestore. Range requests are supported for video playback. The client requests a new URL when it expires. Production must configure `PUBLIC_API_BASE_URL` and a 32+ byte `GENERATION_MEDIA_SIGNING_SECRET`; local development uses `http://127.0.0.1:8081`.
 
 ### 5.18 Delete generated video only
 
 #### `DELETE /v1/projects/{projectId}/generations/{generationId}/artifact`
 
-Deletes the video object and clears its live object key; retains the project, brief/review/plan, and generation history.
+Immediately tombstones the artifact and enqueues private object-prefix deletion; retains the project, brief/review/plan, usage ledger, and generation history. The media cleanup worker retries failed storage deletions.
 
 **Response — `204 No Content`**
 
-Returns `404` if the resource is not owned by the caller; `409 artifact_not_ready` if generation has no completed artifact.
+Returns `404` if the resource is not owned by the caller or has no completed artifact. Repeated deletion does not expose another user's resource.
+
+### 5.19 Account deletion
+
+#### `GET /v1/account/deletion`
+
+Returns the signed-in account deletion state: `active`, `scheduled`, or `processing`, with nullable ISO `requestedAt` and `purgeAfter` timestamps. This endpoint remains available after a deletion request so the user can review or cancel during the grace period.
+
+#### `POST /v1/account/deletion`
+
+Schedules account deletion after a 30-day recovery window and blocks normal product API calls. Returns `202` with `status: scheduled`, `requestedAt`, and `purgeAfter`. Repeated requests while already scheduled return the existing schedule.
+
+#### `DELETE /v1/account/deletion`
+
+Cancels a scheduled deletion during the 30-day recovery window, reactivates the account, and returns `204`. Returns `409 account_deletion_processing` once the irreversible cleanup job has started.
+
+At the deadline, a scheduled worker removes private media and server-side queue/lookup records, recursively deletes user Firestore data, and deletes the Firebase Authentication identity last. Failed cleanup is retried; Firebase Auth deletion occurs only after data cleanup succeeds.
 
 ## 6. Common validation rules
 
@@ -688,6 +705,7 @@ Error envelope:
 | --- | --- | --- |
 | `400` | `malformed_request` | Invalid JSON or malformed path/query values. |
 | `401` | `unauthenticated` | Missing, expired, invalid, or wrong-audience Firebase token. |
+| `403` | `account_deletion_pending` | Normal API access is paused while account deletion is scheduled; account deletion status/cancel endpoints remain available. |
 | `404` | `not_found` | Missing resource or resource not owned by caller. |
 | `409` | `plan_not_approved` | Generation requested before approval. |
 | `409` | `plan_hash_mismatch` | Approval hash does not match the recomputed hash of current saved plan content. |
@@ -700,11 +718,14 @@ Error envelope:
 | `409` | `generation_in_progress` | A conflicting generation is already active. |
 | `409` | `idempotency_key_conflict` | Same key used with a different request body. |
 | `409` | `artifact_not_ready` | Delete or download requested before artifact is ready. |
+| `409` | `account_deletion_processing` | Account deletion has passed its cancellation window and cleanup has started. |
 | `413` | `request_too_large` | Brief or plan exceeds configured size. |
 | `422` | `validation_failed` | Field or cross-resource validation failed. |
 | `422` | `narration_timing_acknowledgement_required` | Estimated narration length is outside the broad target tolerance; user acknowledgement is required to approve. |
 | `422` | `unsupported_option` | Voice, language, output profile, or scene type not supported. |
 | `429` | `quota_exceeded` | Per-user generation or provider budget limit reached. |
+| `429` | `generation_cost_limit` | Per-video estimated TTS cost exceeds the configured cap. |
+| `429` | `spend_limit_exceeded` | Per-user or global monthly estimated spend cap would be exceeded. |
 | `429` | `review_daily_limit` | Live Gemini successful reviews plus in-flight reservations reached the per-user UTC daily cap. |
 | `429` | `review_daily_attempt_limit` | Repeated live review attempts reached the per-user daily retry cap. |
 | `429` | `plan_daily_limit` | Successful live plan generations plus reservations reached the per-user UTC daily cap. |
@@ -715,6 +736,7 @@ Error envelope:
 | `503` | `provider_unavailable` | Provider temporarily unavailable; retry may be allowed. |
 | `503` | `review_provider_unavailable` | Review provider is unavailable or not configured. |
 | `503` | `plan_provider_unavailable` | Plan provider is unavailable or not configured. |
+| `503` | `media_unavailable` | Media signing or delivery configuration is incomplete. |
 | `504` | `provider_timeout` | Synchronous review/plan call exceeded deadline. |
 | `500` | `internal_error` | Unexpected error; expose only a safe message and request ID. |
 

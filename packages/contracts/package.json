@@ -28,6 +28,10 @@
     "./planHash": {
       "types": "./planHash.d.ts",
       "import": "./planHash.js"
+    },
+    "./generationCost": {
+      "types": "./generationCost.d.ts",
+      "import": "./generationCost.js"
     }
   }
 }

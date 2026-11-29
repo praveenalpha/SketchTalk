@@ -1,0 +1,17 @@
+.account-settings-page { min-height: 100vh; background: var(--cream); }
+.account-settings-header { display: flex; min-height: 80px; align-items: center; justify-content: space-between; padding: 0 max(28px, calc((100vw - 960px) / 2)); border-bottom: 1px solid var(--line); }
+.account-settings-header > a { color: var(--violet); font-size: 13px; font-weight: 700; text-decoration: none; }
+.account-settings-card { width: min(720px, calc(100% - 40px)); margin: 70px auto; padding: clamp(24px, 5vw, 44px); border: 1px solid #eee5d8; border-radius: 25px; background: var(--white); box-shadow: 0 18px 54px rgba(31, 35, 62, .06); }
+.account-settings-card h1 { margin: 0; color: var(--ink); font-size: clamp(32px, 5vw, 44px); }
+.account-settings-intro,.account-settings-card section p { color: var(--ink-soft); font-size: 14px; line-height: 1.7; }
+.account-settings-card section { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--line); }
+.account-settings-card h2 { color: var(--ink); font-family: 'Alata', Georgia, serif; font-size: 24px; font-weight: 400; }
+.account-settings-retention { padding: 14px 16px; border-radius: 12px; background: #f5f2fb; }
+.account-settings-danger,.account-settings-cancel,.account-settings-signout { min-height: 42px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-soft); background: white; cursor: pointer; font: inherit; font-size: 12px; font-weight: 750; }
+.account-settings-danger { border-color: #e7b3aa; color: #fff; background: #a4483c; }
+.account-settings-cancel { border-color: #cfc5ef; color: var(--violet); }
+.account-settings-signout { margin-top: 24px; }
+.account-settings-pending { color: #8a5911 !important; }
+.account-settings-error { color: #a0483c; font-size: 13px; }
+.account-settings-success { color: #246b5d; font-size: 13px; }
+.account-settings-danger:disabled,.account-settings-cancel:disabled { cursor: wait; opacity: .65; }

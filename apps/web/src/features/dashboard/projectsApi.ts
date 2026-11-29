@@ -363,3 +363,89 @@ export async function getGeneration(idToken: string, projectId: string, generati
   );
   return parseGenerationEnvelope(response, false).generation;
 }
+
+export interface GenerationMediaUrls {
+  url: string;
+  captionsUrl: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: 'video/mp4';
+  byteSize: number;
+}
+
+export async function getGenerationMediaUrls(
+  idToken: string,
+  projectId: string,
+  generationId: string,
+  purpose: 'preview' | 'download',
+): Promise<GenerationMediaUrls> {
+  const result = await requestProjectApi<unknown>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/generations/${encodeURIComponent(generationId)}/download-url`,
+    'POST',
+    { purpose },
+  );
+  if (typeof result !== 'object' || result === null || !('url' in result) || typeof result.url !== 'string'
+    || !('captionsUrl' in result) || typeof result.captionsUrl !== 'string'
+    || !('expiresAt' in result) || typeof result.expiresAt !== 'string'
+    || !('filename' in result) || typeof result.filename !== 'string'
+    || !('mimeType' in result) || result.mimeType !== 'video/mp4'
+    || !('byteSize' in result) || !Number.isSafeInteger(result.byteSize)) {
+    throw new ProjectsApiError('The media service returned an unreadable link.');
+  }
+  return result as GenerationMediaUrls;
+}
+
+export async function deleteGenerationArtifact(idToken: string, projectId: string, generationId: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/projects/${encodeURIComponent(projectId)}/generations/${encodeURIComponent(generationId)}/artifact`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` },
+    });
+  } catch {
+    throw new ProjectsApiError('We could not reach the project service. Check your connection and try again.');
+  }
+  if (response.status === 204) return;
+  if (response.status === 401) throw new ProjectsApiError('Your sign-in session needs to be refreshed. Please sign in again.');
+  if (response.status === 404) throw new ProjectsApiError('This video could not be found. Refresh the project and try again.');
+  if (response.status === 409) throw new ProjectsApiError('This video is already being removed or is no longer available.');
+  throw new ProjectsApiError('The video could not be scheduled for removal. Please try again.');
+}
+
+export type AccountDeletionStatus = {
+  status: 'active' | 'scheduled' | 'processing' | 'completed';
+  requestedAt: string | null;
+  purgeAfter: string | null;
+};
+
+export async function getAccountDeletionStatus(idToken: string): Promise<AccountDeletionStatus> {
+  const result = await requestProjectApi<unknown>(idToken, '/account/deletion');
+  if (typeof result !== 'object' || result === null || !('status' in result)
+    || !['active', 'scheduled', 'processing', 'completed'].includes(String(result.status))
+    || !('requestedAt' in result) || (result.requestedAt !== null && typeof result.requestedAt !== 'string')
+    || !('purgeAfter' in result) || (result.purgeAfter !== null && typeof result.purgeAfter !== 'string')) {
+    throw new ProjectsApiError('Account deletion status could not be read.');
+  }
+  return result as AccountDeletionStatus;
+}
+
+export async function requestAccountDeletion(idToken: string): Promise<AccountDeletionStatus> {
+  const result = await requestProjectApi<unknown>(idToken, '/account/deletion', 'POST', {});
+  if (typeof result !== 'object' || result === null || !('status' in result) || result.status !== 'scheduled'
+    || !('requestedAt' in result) || typeof result.requestedAt !== 'string'
+    || !('purgeAfter' in result) || typeof result.purgeAfter !== 'string') throw new ProjectsApiError('The deletion request could not be confirmed.');
+  return result as AccountDeletionStatus;
+}
+
+export async function cancelAccountDeletion(idToken: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/account/deletion`, { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } });
+  } catch {
+    throw new ProjectsApiError('We could not reach the account service. Check your connection and try again.');
+  }
+  if (response.status === 204) return;
+  if (response.status === 401) throw new ProjectsApiError('Your sign-in session needs to be refreshed. Please sign in again.');
+  if (response.status === 409) throw new ProjectsApiError('The deletion process has started and can no longer be cancelled.');
+  throw new ProjectsApiError('The deletion request could not be cancelled. Please try again.');
+}

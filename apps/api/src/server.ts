@@ -13,6 +13,9 @@ import { registerUpdateBriefRoute } from './projects/updateBrief.js';
 import { registerReviewRoutes } from './reviews/reviewRoutes.js';
 import { registerPlanRoutes } from './plans/planRoutes.js';
 import { registerGenerationRoutes } from './generations/generationRoutes.js';
+import { registerArtifactMediaRoutes } from './generations/artifactMedia.js';
+import { registerAccountDeletionRoutes } from './account/accountDeletionRoutes.js';
+import { getFirebaseAdminFirestore } from './firebase/firestore.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -45,6 +48,11 @@ function getAllowedWebOrigins(): Set<string> {
   return new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
 }
 
+async function getAccountProfileState(uid: string): Promise<unknown> {
+  const profile = await getFirebaseAdminFirestore().collection('users').doc(uid).get();
+  return profile.get('accountState');
+}
+
 export function buildServer(): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -54,7 +62,7 @@ export function buildServer(): FastifyInstance {
         censor: '[REDACTED]',
       },
       serializers: {
-        req: (request) => ({ method: request.method, url: request.url }),
+        req: (request) => ({ method: request.method, url: request.url.replace(/^\/media\/[^/?]+/u, '/media/[SIGNED_TOKEN]') }),
       },
     },
     requestIdHeader: false,
@@ -96,6 +104,12 @@ export function buildServer(): FastifyInstance {
 
     try {
       request.user = await verifyFirebaseIdToken(token);
+      if (pathname !== '/v1/account/deletion') {
+        const accountProfile = await getAccountProfileState(request.user.uid);
+        if (accountProfile === 'deletion_requested') {
+          throw new ApiError(403, 'account_deletion_pending', 'Account deletion pending', 'This account is scheduled for deletion. Visit account settings to cancel the request during the 30-day grace period.');
+        }
+      }
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.statusCode === 401) {
@@ -119,6 +133,8 @@ export function buildServer(): FastifyInstance {
   registerReviewRoutes(app);
   registerPlanRoutes(app);
   registerGenerationRoutes(app);
+  registerArtifactMediaRoutes(app);
+  registerAccountDeletionRoutes(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {

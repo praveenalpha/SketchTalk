@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { generationErrorMessages, generationLimits } from '@sketchtalk/contracts/generationPolicy';
+import { estimateTtsCostMicros, microsToUsd } from '@sketchtalk/contracts/generationCost';
 import { parsePlanDraft } from '@sketchtalk/contracts/planPolicy';
 import type { PlanScene } from '@sketchtalk/contracts/scenePolicy';
 import { computePlanContentHash } from '@sketchtalk/contracts/planHash';
@@ -180,22 +181,87 @@ async function updateStage(
   });
 }
 
-async function settleUsage(ownerUid: string, generationData: FirebaseFirestore.DocumentData, outcome: 'completed' | 'failed'): Promise<void> {
-  const month = typeof generationData.usageMonth === 'string' ? generationData.usageMonth : new Date().toISOString().slice(0, 7);
-  const usageRef = firestore.collection('users').doc(ownerUid).collection('generationMonthlyUsage').doc(month);
-  await firestore.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(usageRef);
-    if (!snapshot.exists || snapshot.get('reservedCount') < 1) return;
-    const reservedCount = snapshot.get('reservedCount') as number;
-    const completedCount = Number.isSafeInteger(snapshot.get('completedCount')) ? snapshot.get('completedCount') as number : 0;
-    const failedCount = Number.isSafeInteger(snapshot.get('failedCount')) ? snapshot.get('failedCount') as number : 0;
-    transaction.set(usageRef, {
-      reservedCount: Math.max(0, reservedCount - 1),
-      completedCount: completedCount + (outcome === 'completed' ? 1 : 0),
-      failedCount: failedCount + (outcome === 'failed' ? 1 : 0),
-      updatedAt: FieldValue.serverTimestamp(),
+function writeGenerationUsageEvents(
+  transaction: FirebaseFirestore.Transaction,
+  projectRef: FirebaseFirestore.DocumentReference,
+  generationId: string,
+  generationData: FirebaseFirestore.DocumentData,
+  outcome: 'completed' | 'failed',
+  usageSummary: Record<string, unknown>,
+  artifact: Record<string, unknown> | null = null,
+): void {
+  const provider = typeof generationData.ttsProvider === 'string' ? generationData.ttsProvider : 'unknown';
+  const characterCount = Number.isSafeInteger(usageSummary.narrationCharacterCount) ? usageSummary.narrationCharacterCount as number : 0;
+  const rate = Number.isSafeInteger(generationData.ttsRateMicrosPerThousandCharacters) ? generationData.ttsRateMicrosPerThousandCharacters as number : 0;
+  const reservation = Number.isSafeInteger(generationData.reservedCostMicrosUsd) ? generationData.reservedCostMicrosUsd as number : 0;
+  const estimatedTtsMicros = outcome === 'failed' && provider !== 'local-fake'
+    ? reservation
+    : estimateTtsCostMicros(characterCount, rate);
+  const ttsEventRef = projectRef.collection('usageEvents').doc(`${generationId}_tts`);
+  transaction.set(ttsEventRef, {
+    generationId,
+    operation: 'tts',
+    stage: 'narrating',
+    provider,
+    modelOrVoiceId: typeof generationData.ttsModelOrVoiceId === 'string' ? generationData.ttsModelOrVoiceId : null,
+    units: { characters: characterCount, audioSeconds: Number(usageSummary.narrationDurationSeconds) || 0 },
+    estimatedCostUsd: microsToUsd(estimatedTtsMicros),
+    actualCostUsd: null,
+    billingRisk: provider === 'local-fake' ? 'none' : outcome === 'failed' ? 'possible' : 'estimated',
+    outcome,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+
+  const renderMs = Number.isSafeInteger(usageSummary.renderDurationMs) ? usageSummary.renderDurationMs as number : 0;
+  if (renderMs > 0) {
+    transaction.set(projectRef.collection('usageEvents').doc(`${generationId}_render`), {
+      generationId, operation: 'render', stage: 'rendering', provider: 'ffmpeg-resvg', modelOrVoiceId: 'diagram-renderer-v1',
+      units: { milliseconds: renderMs }, estimatedCostUsd: null, actualCostUsd: null, billingRisk: 'none', outcome,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-  });
+  }
+  if (artifact) {
+    transaction.set(projectRef.collection('usageEvents').doc(`${generationId}_storage`), {
+      generationId, operation: 'storage', stage: 'uploading', provider: process.env.R2_BUCKET ? 'r2' : 'private-local-filesystem',
+      modelOrVoiceId: null, units: { bytes: Number(artifact.byteSize) || 0 }, estimatedCostUsd: null, actualCostUsd: null,
+      billingRisk: 'none', outcome, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
+}
+
+function settleQuotaInTransaction(
+  transaction: FirebaseFirestore.Transaction,
+  userUsageRef: FirebaseFirestore.DocumentReference,
+  userUsage: FirebaseFirestore.DocumentSnapshot,
+  globalUsageRef: FirebaseFirestore.DocumentReference,
+  globalUsage: FirebaseFirestore.DocumentSnapshot,
+  generationData: FirebaseFirestore.DocumentData,
+  outcome: 'completed' | 'failed',
+): void {
+  const reservedCount = Number.isSafeInteger(userUsage.get('reservedCount')) ? userUsage.get('reservedCount') as number : 0;
+  if (reservedCount < 1) throw new Error('generation_quota_reservation_missing');
+  const completedCount = Number.isSafeInteger(userUsage.get('completedCount')) ? userUsage.get('completedCount') as number : 0;
+  const failedCount = Number.isSafeInteger(userUsage.get('failedCount')) ? userUsage.get('failedCount') as number : 0;
+  const reservation = Number.isSafeInteger(generationData.reservedCostMicrosUsd) ? generationData.reservedCostMicrosUsd as number : 0;
+  const userReserved = Number.isSafeInteger(userUsage.get('reservedCostMicrosUsd')) ? userUsage.get('reservedCostMicrosUsd') as number : 0;
+  const userCommitted = Number.isSafeInteger(userUsage.get('committedEstimatedCostMicrosUsd')) ? userUsage.get('committedEstimatedCostMicrosUsd') as number : 0;
+  const globalReserved = Number.isSafeInteger(globalUsage.get('reservedCostMicrosUsd')) ? globalUsage.get('reservedCostMicrosUsd') as number : 0;
+  const globalCommitted = Number.isSafeInteger(globalUsage.get('committedEstimatedCostMicrosUsd')) ? globalUsage.get('committedEstimatedCostMicrosUsd') as number : 0;
+  transaction.set(userUsageRef, {
+    reservedCount: reservedCount - 1,
+    completedCount: completedCount + (outcome === 'completed' ? 1 : 0),
+    failedCount: failedCount + (outcome === 'failed' ? 1 : 0),
+    reservedCostMicrosUsd: Math.max(0, userReserved - reservation),
+    committedEstimatedCostMicrosUsd: userCommitted + reservation,
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  transaction.set(globalUsageRef, {
+    month: generationData.usageMonth,
+    reservedCostMicrosUsd: Math.max(0, globalReserved - reservation),
+    committedEstimatedCostMicrosUsd: globalCommitted + reservation,
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
 }
 
 async function failGeneration(
@@ -207,12 +273,16 @@ async function failGeneration(
   failedStage: string,
   retryable: boolean,
 ): Promise<void> {
-  const generationRef = firestore.collection('users').doc(ownerUid).collection('projects').doc(task.projectId).collection('generations').doc(task.generationId);
+  const projectRef = firestore.collection('users').doc(ownerUid).collection('projects').doc(task.projectId);
+  const generationRef = projectRef.collection('generations').doc(task.generationId);
+  const month = typeof generationData.usageMonth === 'string' ? generationData.usageMonth : new Date().toISOString().slice(0, 7);
+  const userUsageRef = firestore.collection('users').doc(ownerUid).collection('generationMonthlyUsage').doc(month);
+  const globalUsageRef = firestore.collection('generationGlobalMonthlyUsage').doc(month);
   const shouldAutoRetry = retryable && generationData.attemptCount < generationLimits.maxAttempts;
   const didUpdate = await firestore.runTransaction(async (transaction) => {
-    const [generationSnapshot, projectSnapshot] = await Promise.all([
+    const [generationSnapshot, projectSnapshot, userUsage, globalUsage] = await Promise.all([
       transaction.get(generationRef),
-      transaction.get(firestore.collection('users').doc(ownerUid).collection('projects').doc(task.projectId)),
+      transaction.get(projectRef), transaction.get(userUsageRef), transaction.get(globalUsageRef),
     ]);
     if (!generationSnapshot.exists || generationSnapshot.get('workerLeaseId') !== leaseId) return false;
     transaction.update(generationRef, {
@@ -229,6 +299,12 @@ async function failGeneration(
     if (projectSnapshot.exists && projectSnapshot.get('currentGenerationId') === task.generationId && !shouldAutoRetry) {
       transaction.update(projectSnapshot.ref, { workflowStage: 'failed', updatedAt: FieldValue.serverTimestamp() });
     }
+    if (!shouldAutoRetry) {
+      const currentGenerationData = generationSnapshot.data()!;
+      const usageSummary = isRecord(currentGenerationData.usageSummary) ? currentGenerationData.usageSummary : {};
+      settleQuotaInTransaction(transaction, userUsageRef, userUsage, globalUsageRef, globalUsage, currentGenerationData, 'failed');
+      writeGenerationUsageEvents(transaction, projectRef, task.generationId, currentGenerationData, 'failed', usageSummary);
+    }
     return true;
   });
   if (!didUpdate) return;
@@ -239,7 +315,6 @@ async function failGeneration(
     throw new RetryableGenerationError();
   }
   await queueRef.set({ dispatchState: 'completed', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  await settleUsage(ownerUid, generationData, 'failed');
 }
 
 type Claim = { ownerUid: string; generationData: FirebaseFirestore.DocumentData; planScenes: PlanScene[]; leaseId: string; targetDuration: number; voiceId: string };
@@ -258,10 +333,11 @@ async function claimTask(task: GenerationTask): Promise<Claim | null> {
   const planRef = projectRef.collection('plans').doc(planId);
   const usageMonth = typeof generationSnapshotInitial.get('usageMonth') === 'string' ? generationSnapshotInitial.get('usageMonth') as string : new Date().toISOString().slice(0, 7);
   const usageRef = firestore.collection('users').doc(ownerUid).collection('generationMonthlyUsage').doc(usageMonth);
+  const globalUsageRef = firestore.collection('generationGlobalMonthlyUsage').doc(usageMonth);
   const leaseId = randomUUID();
   const result = await firestore.runTransaction(async (transaction): Promise<{ claim: Claim | null; stale: boolean }> => {
-    const [projectSnapshot, generationSnapshot, planSnapshot, usageSnapshot] = await Promise.all([
-      transaction.get(projectRef), transaction.get(generationRef), transaction.get(planRef), transaction.get(usageRef),
+    const [projectSnapshot, generationSnapshot, planSnapshot, usageSnapshot, globalUsageSnapshot] = await Promise.all([
+      transaction.get(projectRef), transaction.get(generationRef), transaction.get(planRef), transaction.get(usageRef), transaction.get(globalUsageRef),
     ]);
     if (!projectSnapshot.exists || !generationSnapshot.exists || !planSnapshot.exists) throw new Error('generation_task_not_found');
     const project = projectSnapshot.data()!;
@@ -282,9 +358,19 @@ async function claimTask(task: GenerationTask): Promise<Claim | null> {
       });
       const reserved = Number.isSafeInteger(usageSnapshot.get('reservedCount')) ? usageSnapshot.get('reservedCount') as number : 0;
       const failedCount = Number.isSafeInteger(usageSnapshot.get('failedCount')) ? usageSnapshot.get('failedCount') as number : 0;
-      if (usageSnapshot.exists && reserved > 0) transaction.set(usageRef, {
-        reservedCount: reserved - 1, failedCount: failedCount + 1, updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
+      if (usageSnapshot.exists && reserved > 0) {
+        const reservation = Number.isSafeInteger(generation.reservedCostMicrosUsd) ? generation.reservedCostMicrosUsd as number : 0;
+        transaction.set(usageRef, {
+          reservedCount: reserved - 1, failedCount: failedCount + 1,
+          reservedCostMicrosUsd: Math.max(0, (Number(usageSnapshot.get('reservedCostMicrosUsd')) || 0) - reservation),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        transaction.set(globalUsageRef, {
+          month: usageMonth,
+          reservedCostMicrosUsd: Math.max(0, (Number(globalUsageSnapshot.get('reservedCostMicrosUsd')) || 0) - reservation),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
       if (projectSnapshot.get('currentGenerationId') === task.generationId) transaction.update(projectRef, { workflowStage: 'failed', updatedAt: FieldValue.serverTimestamp() });
       return { claim: null, stale: true };
     }
@@ -302,9 +388,19 @@ async function claimTask(task: GenerationTask): Promise<Claim | null> {
       });
       const reserved = Number.isSafeInteger(usageSnapshot.get('reservedCount')) ? usageSnapshot.get('reservedCount') as number : 0;
       const failedCount = Number.isSafeInteger(usageSnapshot.get('failedCount')) ? usageSnapshot.get('failedCount') as number : 0;
-      if (usageSnapshot.exists && reserved > 0) transaction.set(usageRef, {
-        reservedCount: reserved - 1, failedCount: failedCount + 1, updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
+      if (usageSnapshot.exists && reserved > 0) {
+        const reservation = Number.isSafeInteger(generation.reservedCostMicrosUsd) ? generation.reservedCostMicrosUsd as number : 0;
+        transaction.set(usageRef, {
+          reservedCount: reserved - 1, failedCount: failedCount + 1,
+          reservedCostMicrosUsd: Math.max(0, (Number(usageSnapshot.get('reservedCostMicrosUsd')) || 0) - reservation),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        transaction.set(globalUsageRef, {
+          month: usageMonth,
+          reservedCostMicrosUsd: Math.max(0, (Number(globalUsageSnapshot.get('reservedCostMicrosUsd')) || 0) - reservation),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
       if (projectSnapshot.get('currentGenerationId') === task.generationId) transaction.update(projectRef, { workflowStage: 'failed', updatedAt: FieldValue.serverTimestamp() });
       return { claim: null, stale: true };
     }
@@ -357,14 +453,12 @@ async function settleSuccess(
   const planRef = projectRef.collection('plans').doc(String(claim.generationData.planId));
   const usageMonth = typeof claim.generationData.usageMonth === 'string' ? claim.generationData.usageMonth : new Date().toISOString().slice(0, 7);
   const usageRef = firestore.collection('users').doc(claim.ownerUid).collection('generationMonthlyUsage').doc(usageMonth);
+  const globalUsageRef = firestore.collection('generationGlobalMonthlyUsage').doc(usageMonth);
   const isCurrent = await firestore.runTransaction(async (transaction) => {
-    const [generationSnapshot, projectSnapshot, usageSnapshot, planSnapshot] = await Promise.all([
-      transaction.get(generationRef), transaction.get(projectRef), transaction.get(usageRef), transaction.get(planRef),
+    const [generationSnapshot, projectSnapshot, usageSnapshot, globalUsageSnapshot, planSnapshot] = await Promise.all([
+      transaction.get(generationRef), transaction.get(projectRef), transaction.get(usageRef), transaction.get(globalUsageRef), transaction.get(planRef),
     ]);
     if (!generationSnapshot.exists || generationSnapshot.get('workerLeaseId') !== leaseId) throw new Error('generation_lease_lost');
-    const reserved = Number.isSafeInteger(usageSnapshot.get('reservedCount')) ? usageSnapshot.get('reservedCount') as number : 0;
-    const completed = Number.isSafeInteger(usageSnapshot.get('completedCount')) ? usageSnapshot.get('completedCount') as number : 0;
-    const failed = Number.isSafeInteger(usageSnapshot.get('failedCount')) ? usageSnapshot.get('failedCount') as number : 0;
     let unchanged = false;
     if (projectSnapshot.exists && planSnapshot.exists) {
       const project = projectSnapshot.data()!;
@@ -384,9 +478,8 @@ async function settleSuccess(
         artifact: null, completedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         workerLeaseId: FieldValue.delete(), leaseUntil: FieldValue.delete(), terminalFailure: true,
       });
-      transaction.set(usageRef, {
-        reservedCount: Math.max(0, reserved - 1), failedCount: failed + 1, updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
+      settleQuotaInTransaction(transaction, usageRef, usageSnapshot, globalUsageRef, globalUsageSnapshot, claim.generationData, 'failed');
+      writeGenerationUsageEvents(transaction, projectRef, task.generationId, claim.generationData, 'failed', usageSummary, artifact);
       if (projectSnapshot.exists && projectSnapshot.get('currentGenerationId') === task.generationId) {
         transaction.update(projectRef, { workflowStage: 'failed', updatedAt: FieldValue.serverTimestamp() });
       }
@@ -394,10 +487,11 @@ async function settleSuccess(
     }
     transaction.update(generationRef, {
       status: 'ready', stage: 'complete', progressPercent: 100, retryable: false,
-      artifact, usageSummary, completedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      artifact, artifactExpiresAt: artifact.expiresAt, usageSummary, completedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       workerLeaseId: FieldValue.delete(), leaseUntil: FieldValue.delete(), error: null,
     });
-    transaction.set(usageRef, { reservedCount: Math.max(0, reserved - 1), completedCount: completed + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    settleQuotaInTransaction(transaction, usageRef, usageSnapshot, globalUsageRef, globalUsageSnapshot, claim.generationData, 'completed');
+    writeGenerationUsageEvents(transaction, projectRef, task.generationId, claim.generationData, 'completed', usageSummary, artifact);
     if (projectSnapshot.exists && projectSnapshot.get('currentGenerationId') === task.generationId) {
       transaction.update(projectRef, { workflowStage: 'ready', updatedAt: FieldValue.serverTimestamp() });
     }
@@ -482,6 +576,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
     const videoBytes = await readFile(outputPath);
     const videoKey = keyFor(claim.ownerUid, task.projectId, task.generationId, 'video.mp4');
     await storage.put(videoKey, videoBytes, 'video/mp4');
+    const expiresAt = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60_000);
     const artifact = {
       objectKey: videoKey,
       fileName: `sketchtalk-${task.generationId}.mp4`,
@@ -500,7 +595,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
         byteSize: webVtt.byteLength,
         checksumSha256: sha256(webVtt),
       },
-      expiresAt: null,
+      expiresAt,
     };
     const completed = await settleSuccess(task, claim, claim.leaseId, artifact, usageSummary);
     if (!completed) {

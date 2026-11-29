@@ -6,6 +6,7 @@ import { useAuth } from './features/auth/AuthProvider';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { ProjectPage } from './features/dashboard/ProjectPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
+import { AccountPage } from './features/account/AccountPage';
 
 const examples = [
   {
@@ -258,7 +259,7 @@ export default function App() {
   const { user, isLoading } = useAuth();
   const pathname = window.location.pathname;
   const projectMatch = /^\/projects\/([^/]+)$/u.exec(pathname);
-  const isProtectedPath = pathname === '/dashboard' || projectMatch !== null;
+  const isProtectedPath = pathname === '/dashboard' || pathname === '/account' || projectMatch !== null;
 
   useEffect(() => {
     if (isProtectedPath && !isLoading && !user) {
@@ -268,6 +269,10 @@ export default function App() {
 
   if (pathname === '/sign-in') return <SignInPage />;
   if (pathname === '/privacy') return <PrivacyPage />;
+  if (pathname === '/account') {
+    if (isLoading || !user) return <main className="dashboard-loading" aria-live="polite">Opening account settings…</main>;
+    return <AccountPage />;
+  }
   if (pathname === '/dashboard') {
     if (isLoading || !user) {
       return <main className="dashboard-loading" aria-live="polite">Opening your studio…</main>;

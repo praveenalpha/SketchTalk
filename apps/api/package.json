@@ -15,6 +15,7 @@
     "typescript": "^7.0.0"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@google-cloud/tasks": "^7.3.1",
     "@sketchtalk/contracts": "*",
     "fastify": "^5.12.8",

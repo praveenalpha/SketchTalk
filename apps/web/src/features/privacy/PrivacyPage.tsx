@@ -34,14 +34,14 @@ export function PrivacyPage() {
         <section aria-labelledby="privacy-current-title">
           <h2 id="privacy-current-title">What this preview does</h2>
           <p>
-            Signed-in users can save project descriptions, advisory reviews, narration scripts, and scene plans. Project data is stored in the owner's Firestore records. Deleting a project hides it immediately and schedules permanent cleanup after 30 days.
+            Signed-in users can save project descriptions, advisory reviews, narration scripts, scene plans, and generated video metadata. Project data is stored in the owner's Firestore records. Deleting a project hides it immediately and schedules permanent cleanup after a 30-day recovery window. Generated videos are private and are automatically removed 30 days after creation; users can delete a video file earlier while retaining its project history.
           </p>
         </section>
 
         <section aria-labelledby="privacy-services-title">
           <h2 id="privacy-services-title">Services used</h2>
           <p>
-            Google and Firebase process sign-in information under their own privacy terms. The local mock review and planner do not send prompts to an external AI service. If the operator enables live Gemini mode, the project description and selected duration are sent for review; plan generation can send the description, target duration, and optional advisory review summary. Live provider mode is separately configured and disabled by default. Video rendering and narration services are not connected yet.
+            Google and Firebase process sign-in information under their own privacy terms. The local mock review and planner do not send prompts to an external AI service. If the operator enables live Gemini mode, the project description and selected duration are sent for review; plan generation can send the description, target duration, and optional advisory review summary. Live provider mode is separately configured and disabled by default. If a production TTS provider is enabled, the approved scene narration text is sent to that provider to synthesize audio. Private video and caption files are delivered through short-lived links and are never stored in a public bucket.
           </p>
           <ul>
             <li><a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google Privacy Policy</a></li>
@@ -52,7 +52,7 @@ export function PrivacyPage() {
         <section aria-labelledby="privacy-next-title">
           <h2 id="privacy-next-title">Before public launch</h2>
           <p>
-            Before public launch, this notice must be expanded with the operator's contact details, deployed providers, applicable legal terms, and final retention behavior. Generated audio/video and downloads are not available in this phase.
+            Account deletion can be cancelled during its 30-day recovery window. After that deadline, the cleanup worker removes private media and project data before deleting the Firebase Authentication identity. Before public launch, this notice must include the operator's contact details, deployed providers, applicable legal terms, and any jurisdiction-specific requirements.
           </p>
         </section>
 

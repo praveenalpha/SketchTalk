@@ -39,11 +39,14 @@ users/{uid}
     planVersionCounters/{briefVersionId}
     usageEvents/{usageEventId}
   generationMonthlyUsage/{yyyy-MM}
+  generationGlobalMonthlyUsage/{yyyy-MM}
   reviewDailyUsage/{yyyy-MM-dd}
   projectDeletionJobs/{projectId}
   planDailyUsage/{yyyy-MM-dd}
 generationQueue/{generationId}
 generationLookup/{generationId}
+generationMediaCleanupQueue/{generationId}
+accountDeletionJobs/{uid}
 ```
 
 Firestore paths are private application records. Media objects live separately in private object storage; Firestore holds the object key and metadata only.
@@ -84,7 +87,7 @@ One small application profile/preferences record. Firebase Authentication remain
 | `preferredLanguage` | string | Yes | MVP default `en`. |
 | `accountState` | string enum | Yes | `active`, `deletion_requested`, `deleted`. |
 | `creatorType` | string enum | No | Optional onboarding preference: `educator`, `developer`, `storyteller`, or `other`. Missing means skipped/not chosen. The owner may change it later. |
-| `deletionRequestedAt` | Timestamp/null | No | Used only if account deletion is implemented. |
+| `deletionRequestedAt` | Timestamp/null | No | Account deletion grace-period start; removed when a request is cancelled. |
 
 Do not duplicate display name or email unless the UI needs a stable profile snapshot. Avoid storing Google access tokens or OAuth credentials.
 
@@ -119,7 +122,7 @@ Current project summary used by the dashboard and project editor. The current br
 
 The project `title` is the current user-facing name and can be renamed independently. Renaming updates only this project field and `updatedAt`; it does not rewrite immutable brief-version titles or create a new brief version.
 
-Project deletion immediately hides the project using `isDeleted`, `deletedAt`, and `workflowStage: "deleted"`. It creates `users/{uid}/projectDeletionJobs/{projectId}` in the same transaction. A scheduled worker retains data for 30 days, then recursively purges Firestore subcollections and marks the job completed. Jobs use leases, attempt counts, safe error codes, and exponential retry. If stored media exists before an object-storage cleanup adapter is configured, the job stays scheduled with `media_cleanup_not_configured`; the worker never reports completion while media is known to remain.
+Project deletion immediately hides the project using `isDeleted`, `deletedAt`, and `workflowStage: "deleted"`. It creates `users/{uid}/projectDeletionJobs/{projectId}` in the same transaction. A scheduled worker retains data for 30 days, then deletes private object prefixes, recursively purges Firestore subcollections and marks the job completed. Jobs use leases, attempt counts, safe error codes, and exponential retry; a storage failure keeps cleanup pending.
 
 #### `users/{uid}/projectDeletionJobs/{projectId}`
 
@@ -136,7 +139,7 @@ Durable owner-scoped work item created atomically with soft-delete. It remains a
 | `nextAttemptAt` | Timestamp | Yes | Due time or retry time. |
 | `leaseUntil` | Timestamp/null | Yes | Worker lease expiry; expired work can be reclaimed. |
 | `completedAt` | Timestamp/null | Yes | Set only after recursive Firestore deletion succeeds. |
-| `lastErrorCode` | string/null | Yes | Safe code such as `cleanup_failed` or `media_cleanup_not_configured`; never provider details. |
+| `lastErrorCode` | string/null | Yes | Safe code such as `cleanup_failed` or `media_cleanup_failed`; never provider details. |
 | `updatedAt` | Timestamp | Yes | Updated on claim, retry, and completion. |
 
 ### `users/{uid}/planDailyUsage/{yyyy-MM-dd}`
@@ -287,8 +290,14 @@ One requested output artifact and its durable pipeline status. A retry remains o
 | `progressPercent` | number | Yes | Approximate UI hint from 0–100. |
 | `attemptCount` | number | Yes | Integer from 0 to 3; shared `generationLimits.maxAttempts` is the current bound. |
 | `workerStartedAt` | Timestamp/null | No | Last attempt start. |
-| `artifact` | map/null | No | Internal storage key and verified media metadata; null until uploaded. Never return the object key in an API resource. |
-| `usageSummary` | map | Yes | `narrationCharacterCount`, measured `narrationDurationSeconds`, and `renderDurationMs`; provider cost ledger is a later step. |
+| `artifact` | map/null | No | Internal storage key and verified media metadata; null until uploaded or deleted. Never return the object key in an API resource. |
+| `artifactExpiresAt` | Timestamp/null | No | Set 30 days after upload; scheduled cleanup tombstones and removes expired media. |
+| `artifactDeletedAt` | Timestamp/null | No | Set on user-requested artifact deletion or retention expiry. |
+| `ttsProvider` | string | Yes | Provider identifier (`google`, `elevenlabs`, or `local-fake`). |
+| `ttsModelOrVoiceId` | string/null | No | Selected non-secret model or voice identifier. |
+| `ttsRateMicrosPerThousandCharacters` | integer | Yes | Configured estimate rate snapshot at reservation time. |
+| `reservedCostMicrosUsd` | integer | Yes | Conservative TTS estimate reserved before enqueue. |
+| `usageSummary` | map | Yes | Measured narration characters/duration and render duration; cost ledger is separate. |
 | `error` | map/null | On failure | `{code, failedStage, retryable}` only; the API maps code to fixed safe message. |
 | `demoMode` | boolean | Yes | Local fake output indicator; fake audio is silent and makes no provider call. |
 | `outputProfile` | map | Yes | Current prototype output is MP4, 1280×720, 24fps; revise after Phase 5 measurement. |
@@ -326,9 +335,9 @@ Artifact sub-map before deletion:
 
 The public `GenerationResource` deliberately omits `objectKey`, signed URLs, provider diagnostics, and internal worker lease fields. It exposes only file name, MIME type, byte size, duration, dimensions, and SHA-256 checksum after verification. The strict runtime parser and TypeScript types live in `packages/contracts/generationPolicy.js` and `.d.ts`; keep the API response aligned with this shared contract.
 
-The transactional outbox is `generationQueue/{generationId}` and contains only `projectId`, `generationId`, dispatch state/timestamps, `nextAttemptAt`, a bounded retry counter, and a safe dispatch error code. The task HTTP body contains only the two IDs. The API attempts immediate dispatch, and a scheduled server-side dispatcher drains pending rows with capped backoff and checks dispatched tasks for terminal state or expired worker leases; delivery does not depend on the owner polling. The task service independently validates the IDs and approved plan/hash. `generationLookup/{generationId}` maps an opaque generation ID back to its owner-scoped path for the worker and is server-only. Per-project request keys live at `generationIdempotency/{sha256(key)}`; raw keys are never stored. Each idempotency mapping stores `requestHash`, `generationId`, and `createdAt`; the hash covers plan ID, approved hash, and the fixed output profile. `generationMonthlyUsage/{yyyy-MM}` reserves at request time and settles once on ready or terminal failure; the current API cap is ten accepted attempts per user-month.
+The transactional outbox is `generationQueue/{generationId}` and contains only `projectId`, `generationId`, dispatch state/timestamps, `nextAttemptAt`, a bounded retry counter, and a safe dispatch error code. The task HTTP body contains only the two IDs. The API attempts immediate dispatch, and a scheduled server-side dispatcher drains pending rows with capped backoff and checks dispatched tasks for terminal state or expired worker leases; delivery does not depend on the owner polling. The task service independently validates the IDs and approved plan/hash. `generationLookup/{generationId}` maps an opaque generation ID back to its owner-scoped path for the worker and is server-only. Per-project request keys live at `generationIdempotency/{sha256(key)}`; raw keys are never stored. Each idempotency mapping stores `requestHash`, `generationId`, and `createdAt`; the hash covers plan ID, approved hash, and the fixed output profile. `generationMonthlyUsage/{yyyy-MM}` reserves count and estimated TTS cost at request time and settles once on ready or terminal failure; the current API cap is ten accepted attempts per user-month. `generationGlobalMonthlyUsage/{yyyy-MM}` enforces an operator-configured global estimated-cost ceiling. Provider mode fails closed unless provider, rate, per-user monthly cap, global monthly cap, and per-video ceiling are configured. Rates/caps are operator estimates, not provider quotes; the reservation snapshots the rate and conservatively commits reserved cost on uncertain/terminal failures.
 
-On separate video deletion, remove the object, set `artifact` to a minimal tombstone `{deletedAt, deletionReason}`, and set `status` to `artifact_deleted`. Keep the plan and generation history unless the user deletes the entire project.
+On separate video deletion, set `artifact` to null and `status` to `artifact_deleted`, then create `generationMediaCleanupQueue/{generationId}` with the exact owner/project/generation prefix. A worker deletes the prefix and then removes the queue record. Keep the plan, usage ledger, and generation history unless the user deletes the entire project.
 
 ### 4.7 `projects/{projectId}/generationIdempotency/{keyHash}`
 
@@ -350,37 +359,51 @@ Append-only, content-free usage ledger for billable provider calls and render wo
 | --- | --- | --- | --- |
 | `generationId` | string/null | No | Null for review/plan calls outside video generation. |
 | `operation` | string enum | Yes | `brief_review`, `plan_generation`, `plan_repair`, `tts`, `render`, `storage`. |
+| `stage` | string | No | Pipeline stage associated with the event. |
 | `provider` | string | Yes | Provider identifier. |
 | `modelOrVoiceId` | string | No | Model or voice identifier; never a secret. |
 | `inputTokens` | number/null | No | LLM usage if returned by provider. |
 | `outputTokens` | number/null | No | LLM usage if returned. |
 | `characters` | number/null | No | TTS characters processed. |
 | `computeMillis` | number/null | No | Render worker time. |
-| `estimatedCostUsd` | number | Yes | Cost estimate at time of use. |
+| `estimatedCostUsd` | number/null | Yes | TTS estimate at the reserved rate; null where no cost rate is configured. |
 | `actualCostUsd` | number/null | No | Populate when provider reports exact cost. |
 | `currency` | string | Yes | `USD` for current estimates. |
-| `status` | string enum | Yes | `succeeded`, `failed`, `unknown`. |
+| `billingRisk` | string | Yes | `none`, `estimated`, or `possible`. |
+| `outcome` | string enum | Yes | `completed` or `failed`. |
 | `createdAt` | Timestamp | Yes | Server timestamp. |
 
 Never store raw prompts, user text, audio, provider response bodies, credentials, or signed URLs in usage events. Retention can be longer than video artifact retention if needed for product accounting, but should have a defined policy.
 
-### 4.9 `users/{uid}/monthlyUsage/{yyyyMM}`
+### 4.9 `users/{uid}/generationMonthlyUsage/{yyyy-MM}`
 
 Small counter/reservation record used for fast user quota enforcement. The ledger remains the audit source; this document is an atomic operational projection.
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `month` | string | Yes | UTC calendar month, e.g. `202611`. |
-| `generationsReserved` | number | Yes | Incremented transactionally before enqueue. |
-| `generationsCompleted` | number | Yes | Settled on success. |
-| `generationsFailed` | number | Yes | Settled on terminal failure. |
-| `estimatedCostReservedUsd` | number | Yes | Reserved envelope for active jobs. |
-| `actualCostUsd` | number | Yes | Sum of settled usage events. |
+| `month` | string | Yes | UTC calendar month, e.g. `2026-11`. |
+| `reservedCount` | number | Yes | Incremented transactionally before enqueue. |
+| `completedCount` | number | Yes | Settled on successful completion. |
+| `failedCount` | number | Yes | Settled on terminal failure. |
+| `reservedCostMicrosUsd` | integer | Yes | Reserved estimated TTS cost for active generations. |
+| `committedEstimatedCostMicrosUsd` | integer | Yes | Settled estimated cost for completed/failed generations. |
 | `updatedAt` | Timestamp | Yes | Server timestamp. |
 
 Update quota reservation and generation creation atomically. Release or settle the reservation on terminal state. Do not rely on client-side counters.
 
-### 4.10 `users/{uid}/reviewDailyUsage/{yyyy-MM-dd}`
+### 4.10 `generationGlobalMonthlyUsage/{yyyy-MM}`
+
+Global atomic projection used to stop provider-mode TTS reservations at the configured application-wide monthly estimated-cost ceiling. Fields mirror the user monthly cost fields: `month`, `reservedCostMicrosUsd`, `committedEstimatedCostMicrosUsd`, and `updatedAt`. Values are integer USD micros. It contains no user content or provider credentials.
+
+### 4.11 `generationMediaCleanupQueue/{generationId}`
+
+Server-only durable work record for user-requested artifact deletion or 30-day media expiry. It stores `ownerUid`, `projectId`, `generationId`, exact `prefix`, `status` (`pending`/`processing`), `attemptCount`, `nextAttemptAt`, nullable `leaseUntil`, timestamps, and safe `lastErrorCode`. The worker validates the prefix against the three IDs before deletion and removes the queue record after success.
+
+### 4.12 `accountDeletionJobs/{uid}`
+
+Server-only account deletion schedule keyed by UID. It stores `uid`, `status` (`scheduled`/`processing`), `requestedAt`, `purgeAfter`, `nextAttemptAt`, bounded retry metadata, nullable lease, and timestamps. The worker deletes this record after successfully deleting the Firebase Auth account so the UID is not retained in a completed job.
+
+### 4.13 `users/{uid}/reviewDailyUsage/{yyyy-MM-dd}`
 
 Atomic per-user ceiling for live Gemini reviews. `count` tracks successful calls and reserved in-flight slots against the 20-per-UTC-day success cap. `attempts` separately bounds provider retries to 60 per UTC day. Provider failures release the in-flight slot; cache hits and local mock reviews do not use quota. These documents contain only counters and the server update timestamp and should expire after the operational retention window is selected.
 
@@ -470,23 +493,22 @@ These values should be configured centrally so changing a limit does not require
 
 ### Delete video only
 
-- Delete the storage object immediately after owner authorization.
-- Retain project, brief, review, plan, usage, and generation metadata; remove the live object key and retain a deletion tombstone.
+- Hide the artifact immediately after owner authorization and enqueue private-prefix cleanup.
+- Retain project, brief, review, plan, usage, and generation metadata. Failed storage deletion is retried; the cleanup queue record is removed after success.
 
 ### Delete project
 
 - Mark project `isDeleted = true` and exclude it from the dashboard immediately.
-- The initial API soft-delete only sets project metadata; child documents and media objects remain stored until a separately implemented cleanup workflow removes them. Firestore does not automatically delete nested subcollections when a parent is deleted.
-- Define whether project deletion has a 30-day recovery window or is permanently purged after a short operational grace period. This remains an open product/privacy decision.
+- The API hides the project immediately and schedules a 30-day recovery window. The cleanup worker deletes private media, project data, and related top-level generation dispatch/lookup/cleanup records. Firestore does not automatically delete nested subcollections.
 
 ### Delete account
 
-- Account deletion needs an explicit workflow: mark `accountState`, block new work, remove media, cascade-delete project data, then delete the Firebase Auth account after cleanup. Exact order and recovery/retention period remain open.
+- Account deletion sets `accountState = deletion_requested`, blocks normal API access, and schedules a 30-day recovery window. The owner may cancel during the window. At expiry the worker removes private media and top-level dispatch records, recursively deletes user Firestore data, then deletes the Firebase Auth identity. Failures retry and retain the scheduled job.
 
 ### Retention proposal
 
-- Final-video retention: 30 days, with user-initiated earlier deletion.
-- Temporary files: delete after successful upload or terminal failure; lifecycle cleanup as a backstop.
+- Final-video retention: 30 days after generation, with user-initiated earlier deletion. An hourly worker tombstones expired artifacts before deleting their storage prefixes.
+- Temporary files: removed in the worker `finally` path; configure daily host-level stale-temp cleanup as a crash-recovery backstop.
 - Usage records: retain only as long as necessary for cost reporting and abuse controls; set a separate period from media retention.
 - Apply storage lifecycle policies and a scheduled orphan cleanup process; do not depend solely on application code executing perfectly.
 
@@ -502,7 +524,7 @@ These values should be configured centrally so changing a limit does not require
 
 1. Approve Firestore and the `users/{uid}/projects/{projectId}` hierarchy.
 2. Confirm whether brief revisions should be retained indefinitely, or only while referenced by plans/generations.
-3. Confirm the 30-day video retention proposal and project/account deletion grace behavior.
+3. Adopt 30-day artifact retention and a 30-day project/account deletion recovery window; validate these against legal/privacy requirements before public launch.
 4. Set input/scene limits and beta monthly generation/cost quotas.
 5. Confirm whether all data reads/writes go through the API, or whether the browser may subscribe directly to generation documents for progress.
 6. Confirm video object storage (R2 versus Google Cloud Storage) before writing storage-specific implementation details.

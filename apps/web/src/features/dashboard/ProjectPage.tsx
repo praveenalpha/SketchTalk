@@ -8,7 +8,7 @@ import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDur
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { approvePlan, createGeneration, createPlan, createReview, getGeneration, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, updateBrief, updateReviewDisposition } from './projectsApi';
+import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getGeneration, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, updateBrief, updateReviewDisposition } from './projectsApi';
 import './dashboard.css';
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
@@ -62,6 +62,10 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [isStartingGeneration, setIsStartingGeneration] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationPollDelay, setGenerationPollDelay] = useState(2000);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [captionsUrl, setCaptionsUrl] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [isDeletingArtifact, setIsDeletingArtifact] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -179,6 +183,40 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const downloadGeneration = async () => {
+    if (!user || !generation || generation.status !== 'ready') return;
+    setMediaError(null);
+    try {
+      const media = await getGenerationMediaUrls(await user.getIdToken(), projectId, generation.id, 'download');
+      const anchor = document.createElement('a');
+      anchor.href = media.url;
+      anchor.download = media.filename;
+      anchor.rel = 'noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch (cause: unknown) {
+      setMediaError(cause instanceof ProjectsApiError ? cause.message : 'The video could not be downloaded. Please try again.');
+    }
+  };
+
+  const deleteGenerationVideo = async () => {
+    if (!user || !generation || generation.status !== 'ready') return;
+    if (!window.confirm('Delete this video file? The project, script, and scene history will stay in your studio.')) return;
+    setIsDeletingArtifact(true);
+    setMediaError(null);
+    try {
+      await deleteGenerationArtifact(await user.getIdToken(), projectId, generation.id);
+      setGeneration(await getGeneration(await user.getIdToken(), projectId, generation.id));
+      setVideoUrl(null);
+      setCaptionsUrl(null);
+    } catch (cause: unknown) {
+      setMediaError(cause instanceof ProjectsApiError ? cause.message : 'The video could not be deleted. Please try again.');
+    } finally {
+      setIsDeletingArtifact(false);
+    }
+  };
+
   useEffect(() => {
     if (!user || !generation || (generation.status !== 'queued' && generation.status !== 'running')) return;
     let cancelled = false;
@@ -203,6 +241,23 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     }, generationPollDelay);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [generation?.id, generation?.status, generationPollDelay, load, projectId, user]);
+
+  useEffect(() => {
+    setVideoUrl(null);
+    setCaptionsUrl(null);
+    setMediaError(null);
+    if (!user || !generation || generation.status !== 'ready') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const media = await getGenerationMediaUrls(await user.getIdToken(), projectId, generation.id, 'preview');
+        if (!cancelled) { setVideoUrl(media.url); setCaptionsUrl(media.captionsUrl); }
+      } catch (cause: unknown) {
+        if (!cancelled) setMediaError(cause instanceof ProjectsApiError ? cause.message : 'The preview link could not be prepared.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [generation?.id, generation?.status, projectId, user]);
 
   const runReview = async (force: boolean) => {
     if (!user || !project || isReviewing || isEditing) return;
@@ -561,7 +616,19 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                     <p>{generation.stage === 'queued' ? 'Waiting in the generation queue…' : `${generation.stage[0]?.toUpperCase()}${generation.stage.slice(1)}…`} {generation.progressPercent}%</p>
                   </>}
                   {generation.error && <p className="project-review-error" role="alert">{generation.error.message}</p>}
-                  {generation.status === 'ready' && <p>The MP4 and captions are stored privately. Video preview and download controls are the next product step.</p>}
+                  {generation.status === 'ready' && <p>Your MP4 is ready. Preview it here, download a copy, or remove the video while keeping your project history.</p>}
+                  {mediaError && <p className="project-review-error" role="alert">{mediaError}</p>}
+                  {generation.status === 'ready' && videoUrl && <div className="project-video-result">
+                    <video controls playsInline preload="metadata" crossOrigin="anonymous" aria-label="Generated SketchTalk video">
+                      <source src={videoUrl} type="video/mp4" />
+                      {captionsUrl && <track kind="captions" src={captionsUrl} srcLang="en" label="English captions" default />}
+                      Your browser could not play this video.
+                    </video>
+                    <div className="project-video-actions">
+                      <button type="button" className="dashboard-primary-action" onClick={() => void downloadGeneration()}>Download MP4</button>
+                      <button type="button" className="project-edit-button" disabled={isDeletingArtifact} onClick={() => void deleteGenerationVideo()}>{isDeletingArtifact ? 'Removing…' : 'Delete video file'}</button>
+                    </div>
+                  </div>}
                   {generation.demoMode && <p className="project-generation-demo-note">Local demo output: visuals and captions are rendered with a silent placeholder audio track. No TTS provider was called.</p>}
                   {generation.artifact && <p>{generation.artifact.durationSeconds.toFixed(1)} seconds · {generation.artifact.width} × {generation.artifact.height} · {Math.ceil(generation.artifact.byteSize / 1_000_000)} MB · captions included</p>}
                 </div>

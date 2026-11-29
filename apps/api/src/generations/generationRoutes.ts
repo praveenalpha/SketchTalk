@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { generationErrorMessages, parseGenerationResource } from '@sketchtalk/contracts/generationPolicy';
 import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
+import { estimateTtsCostMicros, usdAmountToMicros } from '@sketchtalk/contracts/generationCost';
 import { parsePlanDraft } from '@sketchtalk/contracts/planPolicy';
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
@@ -50,6 +51,24 @@ function getGenerationMode(): 'local_demo' | 'provider' {
   }
   if (process.env.NODE_ENV !== 'production' && (process.env.GENERATION_MODE === undefined || process.env.GENERATION_MODE === 'local-fake')) return 'local_demo';
   throw new ApiError(503, 'generation_unavailable', 'Generation unavailable', 'The generation service is not configured.');
+}
+
+function getSpendPolicy(mode: 'local_demo' | 'provider') {
+  if (mode === 'local_demo') return { provider: 'local-fake', rateMicrosPerThousandCharacters: 0, perUserMonthlyCapMicros: Number.MAX_SAFE_INTEGER, globalMonthlyCapMicros: Number.MAX_SAFE_INTEGER, maxGenerationCostMicros: Number.MAX_SAFE_INTEGER };
+  try {
+    if (process.env.GENERATION_PAID_SERVICES_CONFIRMED !== 'true') throw new Error('paid_services_not_confirmed');
+    const provider = process.env.GENERATION_TTS_PROVIDER;
+    if (provider !== 'google' && provider !== 'elevenlabs') throw new Error('provider_not_supported');
+    return {
+      provider,
+      rateMicrosPerThousandCharacters: usdAmountToMicros(process.env.GENERATION_TTS_COST_PER_1000_CHARS_USD ?? ''),
+      perUserMonthlyCapMicros: usdAmountToMicros(process.env.GENERATION_PER_USER_MONTHLY_SPEND_CAP_USD ?? ''),
+      globalMonthlyCapMicros: usdAmountToMicros(process.env.GENERATION_GLOBAL_MONTHLY_SPEND_CAP_USD ?? ''),
+      maxGenerationCostMicros: usdAmountToMicros(process.env.GENERATION_MAX_ESTIMATED_COST_PER_VIDEO_USD ?? ''),
+    };
+  } catch {
+    throw new ApiError(503, 'generation_unavailable', 'Generation unavailable', 'The generation budget is not configured.');
+  }
 }
 
 function resource(id: string, data: Record<string, unknown>): GenerationResource {
@@ -115,6 +134,7 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
     }
     const input = parseCreateBody(request.body);
     const outputMode = getGenerationMode();
+    const spendPolicy = getSpendPolicy(outputMode);
     const db = getFirebaseAdminFirestore();
     const userRef = db.collection('users').doc(user.uid);
     const projectRef = userRef.collection('projects').doc(projectId);
@@ -126,7 +146,9 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
     const keyHash = sha256(idempotencyKey);
     const idempotencyRef = projectRef.collection('generationIdempotency').doc(keyHash);
     const requestHash = sha256(JSON.stringify([input.planId, input.planHash, outputProfile]));
-    const usageRef = userRef.collection('generationMonthlyUsage').doc(monthKey());
+    const usageMonth = monthKey();
+    const usageRef = userRef.collection('generationMonthlyUsage').doc(usageMonth);
+    const globalUsageRef = db.collection('generationGlobalMonthlyUsage').doc(usageMonth);
 
     try {
       const result = await db.runTransaction(async (transaction) => {
@@ -144,8 +166,8 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
           return { id: saved.generationId, data: existingSnapshot.data()!, cached: true };
         }
 
-        const [planSnapshot, usageSnapshot] = await Promise.all([
-          transaction.get(planRef), transaction.get(usageRef),
+        const [planSnapshot, usageSnapshot, globalUsageSnapshot] = await Promise.all([
+          transaction.get(planRef), transaction.get(usageRef), transaction.get(globalUsageRef),
         ]);
         if (!projectSnapshot.exists || !planSnapshot.exists) throw notFound();
         const project = projectSnapshot.data()!;
@@ -168,6 +190,12 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
           throw new ApiError(409, 'plan_hash_mismatch', 'Plan changed', 'The approved plan changed. Review and approve the current plan before generating.');
         }
 
+        const narrationCharacterCount = parsedPlan.scenes.reduce((total, scene) => total + Array.from(scene.narrationText).length, 0);
+        const reservedCostMicrosUsd = estimateTtsCostMicros(narrationCharacterCount, spendPolicy.rateMicrosPerThousandCharacters);
+        if (reservedCostMicrosUsd > spendPolicy.maxGenerationCostMicros) {
+          throw new ApiError(429, 'generation_cost_limit', 'Generation cost limit reached', 'This video exceeds the configured per-video spending limit.');
+        }
+
         if (typeof project.currentGenerationId === 'string') {
           const activeRef = projectRef.collection('generations').doc(project.currentGenerationId);
           const activeSnapshot = await transaction.get(activeRef);
@@ -180,8 +208,16 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
         const reservedCount = usageSnapshot.exists && Number.isSafeInteger(usageSnapshot.get('reservedCount')) ? usageSnapshot.get('reservedCount') as number : 0;
         const completedCount = usageSnapshot.exists && Number.isSafeInteger(usageSnapshot.get('completedCount')) ? usageSnapshot.get('completedCount') as number : 0;
         const failedCount = usageSnapshot.exists && Number.isSafeInteger(usageSnapshot.get('failedCount')) ? usageSnapshot.get('failedCount') as number : 0;
+        const userReservedCost = usageSnapshot.exists && Number.isSafeInteger(usageSnapshot.get('reservedCostMicrosUsd')) ? usageSnapshot.get('reservedCostMicrosUsd') as number : 0;
+        const userCommittedCost = usageSnapshot.exists && Number.isSafeInteger(usageSnapshot.get('committedEstimatedCostMicrosUsd')) ? usageSnapshot.get('committedEstimatedCostMicrosUsd') as number : 0;
+        const globalReservedCost = globalUsageSnapshot.exists && Number.isSafeInteger(globalUsageSnapshot.get('reservedCostMicrosUsd')) ? globalUsageSnapshot.get('reservedCostMicrosUsd') as number : 0;
+        const globalCommittedCost = globalUsageSnapshot.exists && Number.isSafeInteger(globalUsageSnapshot.get('committedEstimatedCostMicrosUsd')) ? globalUsageSnapshot.get('committedEstimatedCostMicrosUsd') as number : 0;
         if (reservedCount + completedCount + failedCount >= generationLimit) {
           throw new ApiError(429, 'quota_exceeded', 'Generation limit reached', 'You have reached this month’s video generation limit. Try again next month.');
+        }
+        if (userReservedCost + userCommittedCost + reservedCostMicrosUsd > spendPolicy.perUserMonthlyCapMicros
+          || globalReservedCost + globalCommittedCost + reservedCostMicrosUsd > spendPolicy.globalMonthlyCapMicros) {
+          throw new ApiError(429, 'spend_limit_exceeded', 'Spending limit reached', 'The configured monthly video budget has been reached. Try again next month.');
         }
 
         const now = FieldValue.serverTimestamp();
@@ -191,6 +227,15 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
           planId: input.planId,
           planHash: currentHash,
           demoMode: outputMode === 'local_demo',
+          ttsProvider: spendPolicy.provider,
+          ttsModelOrVoiceId: spendPolicy.provider === 'google'
+            ? process.env.GENERATION_GOOGLE_VOICE_ID ?? project.voiceId ?? null
+            : spendPolicy.provider === 'elevenlabs'
+              ? process.env.GENERATION_ELEVENLABS_VOICE_ID ?? null
+              : 'silent-placeholder',
+          ttsRateMicrosPerThousandCharacters: spendPolicy.rateMicrosPerThousandCharacters,
+          reservedCostMicrosUsd,
+          voiceId: typeof project.voiceId === 'string' ? project.voiceId : null,
           briefVersionId: plan.briefVersionId,
           status: 'queued',
           stage: 'queued',
@@ -200,7 +245,7 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
           artifact: null,
           error: null,
           outputProfile,
-          usageMonth: monthKey(),
+          usageMonth,
           usageSummary: { narrationCharacterCount: 0, narrationDurationSeconds: 0, renderDurationMs: 0 },
           createdAt: now,
           updatedAt: now,
@@ -211,10 +256,17 @@ export function registerGenerationRoutes(app: FastifyInstance): void {
         transaction.create(lookupRef, { ownerUid: user.uid, projectId, generationId, createdAt: now });
         transaction.create(queueRef, { projectId, generationId, dispatchState: 'pending', nextAttemptAt: Timestamp.now(), createdAt: now });
         transaction.set(usageRef, {
-          month: monthKey(),
+          month: usageMonth,
           reservedCount: reservedCount + 1,
           completedCount,
           failedCount,
+          reservedCostMicrosUsd: userReservedCost + reservedCostMicrosUsd,
+          updatedAt: now,
+        }, { merge: true });
+        transaction.set(globalUsageRef, {
+          month: usageMonth,
+          reservedCostMicrosUsd: globalReservedCost + reservedCostMicrosUsd,
+          committedEstimatedCostMicrosUsd: globalCommittedCost,
           updatedAt: now,
         }, { merge: true });
         transaction.update(projectRef, { currentGenerationId: generationId, workflowStage: 'generating', updatedAt: now });

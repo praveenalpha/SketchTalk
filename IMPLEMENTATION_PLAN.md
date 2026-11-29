@@ -1,6 +1,6 @@
 # SketchTalk — Implementation Plan
 
-**Status:** Public site, authentication, project/brief/review workflows, and Phase 4 script/scene plan workflow are implemented; Phase 4 awaits QA
+**Status:** Phases 0–7 are implemented. Phase 7 awaits emulator/browser QA and deployment configuration; Phase 8 is next.
 **Plan style:** Small numbered steps; an explicitly requested phase batch may implement its full step range together
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 
@@ -19,7 +19,7 @@ Each step is intended to be small enough to understand and review in one sitting
 - [x] **Step 0 — Create the repository scaffold.** Set up the web, API, worker, shared-contracts, and Firebase-rule boundaries, plus starter commands and this roadmap.
 - [x] **Step 1 — Prepare the local development environment.** Node.js/npm are installed, dependencies are locked, and the web/API shells have been exercised.
 
-**Current focus:** Phase 6 (Asynchronous generation) implementation is in place and build/typecheck clean; runtime emulator and browser QA are the next checks. Phase 5 evidence decisions remain open: voice listening, narrated sample timing, renderer comparison/export benchmark, and final ADR. The worker supports an explicitly gated TTS provider path, but local fake mode makes no provider calls and uses silent placeholder audio. The [Phase 5 Decision Record](./PHASE5_DECISIONS.md) retains provisional provider/renderer/storage directions; do not enable paid provider mode until the feasibility evidence and decisions are reviewed. Phase 4's code-review fixes are implemented, but their regression emulator check remains open.
+**Current focus:** Phase 7 result, download, deletion, usage/cost controls, retention, and account deletion are implemented; run emulator and browser QA before production use. Phase 5 evidence decisions remain open: voice listening, narrated sample timing, renderer comparison/export benchmark, and final ADR. The worker supports an explicitly gated TTS provider path, but local fake mode makes no provider calls and uses silent placeholder audio. The [Phase 5 Decision Record](./PHASE5_DECISIONS.md) retains provisional provider/renderer/storage directions; do not enable paid provider mode for public traffic until the feasibility evidence and decisions are reviewed. Phase 4 and Phase 6 runtime QA remain separate follow-ups.
 
 ## MVP feature map
 
@@ -230,13 +230,15 @@ The local mock is the default provider. Live mode uses Gemini 2.5 Flash-Lite, re
 
 ### Phase 7 — Result and cost controls
 
-- [ ] **14.1 Build the video result player.** Preview the generated MP4 with keyboard-accessible controls and captions.
-- [ ] **14.2 Add authorized download URLs.** Verify ownership before returning short-lived URLs; never expose raw storage keys.
-- [ ] **14.3 Add delete-video-artifact action.** Remove the MP4 while preserving project, brief, review, plan, and approval history.
-- [ ] **14.4 Add usage ledger.** Record provider, stage, measured units, estimated cost, and generation ID without user content.
-- [ ] **14.5 Add per-user quota and spending caps.** Reserve before billable calls and enforce server-side ceilings.
-- [ ] **14.6 Add retention cleanup.** Remove expired media and temporary files while keeping documented project data behavior.
-- [ ] **14.7 Add project/account deletion workflow.** Define recoverability, cascading cleanup, and Firebase Auth deletion order.
+- [x] **14.1 Build the video result player.** Preview ready MP4 output with native keyboard-accessible controls and WebVTT captions.
+- [x] **14.2 Add authorized download URLs.** Verify owner/project/generation state and issue five-minute signed API proxy URLs; never expose storage keys.
+- [x] **14.3 Add delete-video-artifact action.** Tombstone the artifact and enqueue private-prefix cleanup while retaining workflow history.
+- [x] **14.4 Add usage ledger.** Record provider, stage, measured narration/render/storage units, estimated cost, billing risk, and generation ID without content.
+- [x] **14.5 Add per-user quota and spending caps.** Reserve count and configured TTS estimate transactionally before enqueue; enforce per-video, per-user-month, and global-month limits.
+- [x] **14.6 Add retention cleanup.** Expire media after 30 days, retry private object deletion, and remove stale temp directories after 24 hours.
+- [x] **14.7 Add project/account deletion workflow.** Preserve project and account data for 30-day recovery; account cleanup then deletes private media/Firestore before Firebase Auth.
+
+**Steps 14.1–14.7 implementation:** Ready artifacts are served through owner-checked five-minute API proxy tokens with HTTP byte-range support and captions; the dashboard provides playback, download, and artifact deletion. TTS reservations use explicit operator-configured estimate rates/caps and integer USD micros, settle into a content-free per-generation ledger and per-user/global monthly counters, and fail closed when provider budgets are absent. Artifact deletion and expiry use a durable prefix-cleanup queue. Hourly scheduled media/project/account jobs handle 30-day retention and deletion; account deletion can be cancelled during the 30-day grace period, then removes private objects, Firestore records and dispatch pointers before deleting Firebase Auth. Worker temp directories older than 24 hours are cleaned as a crash backstop. API/DB/worker/privacy docs and local environment examples are updated. **Typecheck/build and Firestore emulator/browser QA remain the next acceptance checks; production requires private storage, signing secret, public API origin, spend caps, indexes, and scheduled jobs.**
 
 ### Phase 8 — Release preparation
 

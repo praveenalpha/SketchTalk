@@ -63,25 +63,33 @@ async function purgeProject(jobRef: FirebaseFirestore.DocumentReference, job: De
   try {
     for (const generation of generationSnapshots.docs) {
       const artifact: unknown = generation.get('artifact');
-      if (typeof artifact !== 'object' || artifact === null) continue;
-      const record = artifact as Record<string, unknown>;
       const generationPrefix = `private/${job.ownerUid}/${job.projectId}/${generation.id}/`;
-      if (typeof record.objectKey === 'string') {
-        if (!record.objectKey.startsWith(generationPrefix)) throw new Error('artifact_key_scope_invalid');
-        await storage.delete(record.objectKey);
-      }
-      if (typeof record.captions === 'object' && record.captions !== null) {
-        const captions = record.captions as Record<string, unknown>;
-        if (typeof captions.objectKey === 'string') {
-          if (!captions.objectKey.startsWith(generationPrefix)) throw new Error('caption_key_scope_invalid');
-          await storage.delete(captions.objectKey);
+      if (typeof artifact === 'object' && artifact !== null) {
+        const record = artifact as Record<string, unknown>;
+        if (typeof record.objectKey === 'string' && !record.objectKey.startsWith(generationPrefix)) throw new Error('artifact_key_scope_invalid');
+        if (typeof record.captions === 'object' && record.captions !== null) {
+          const captions = record.captions as Record<string, unknown>;
+          if (typeof captions.objectKey === 'string' && !captions.objectKey.startsWith(generationPrefix)) throw new Error('caption_key_scope_invalid');
         }
       }
+      // Always remove the scoped prefix, including when a prior artifact deletion
+      // cleared its metadata but its queued storage cleanup has not succeeded.
       await storage.deletePrefix(generationPrefix);
     }
   } catch {
     await markRetry(jobRef, 'media_cleanup_failed', job.attemptCount);
     return;
+  }
+
+  const queueRefs = generationSnapshots.docs.flatMap((generation) => [
+    firestore.collection('generationQueue').doc(generation.id),
+    firestore.collection('generationLookup').doc(generation.id),
+    firestore.collection('generationMediaCleanupQueue').doc(generation.id),
+  ]);
+  for (let offset = 0; offset < queueRefs.length; offset += 450) {
+    const queueBatch = firestore.batch();
+    for (const ref of queueRefs.slice(offset, offset + 450)) queueBatch.delete(ref);
+    await queueBatch.commit();
   }
 
   await firestore.recursiveDelete(projectRef);

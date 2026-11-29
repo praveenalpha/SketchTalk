@@ -11,7 +11,18 @@ npm run build --workspace @sketchtalk/worker
 npm run cleanup:deleted-projects --workspace @sketchtalk/worker
 ```
 
-The cleanup worker uses leases so interrupted project purges can be reclaimed. It deletes private video, caption, and per-scene audio objects before recursively deleting Firestore data; failures retain the scheduled job for retry.
+The cleanup worker uses leases so interrupted project purges can be reclaimed. It deletes private video, caption, and per-scene audio objects before recursively deleting Firestore data and generation dispatch/lookup records; failures retain the scheduled job for retry.
+
+## Video retention and account deletion
+
+Schedule both cleanup commands at least hourly with the same Firebase project, Admin credentials, and private storage configuration as the generation worker:
+
+```sh
+npm run cleanup:media-artifacts --workspace @sketchtalk/worker
+npm run cleanup:deleted-accounts --workspace @sketchtalk/worker
+```
+
+Ready artifacts expire 30 days after upload. Expiry first hides the artifact and enqueues idempotent private-prefix removal. The media cleanup job also removes stale local temp directories older than 24 hours. Account deletion waits through a 30-day cancellation window, then removes private media and server-only queue records, recursively deletes the owner's Firestore tree, and deletes Firebase Auth last. Storage/Firestore/Auth failures are retried with bounded backoff. `cleanup:deleted-projects` handles the separate 30-day project recovery window.
 
 ## Local fake generation
 

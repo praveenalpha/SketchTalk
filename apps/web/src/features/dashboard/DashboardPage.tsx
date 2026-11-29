@@ -268,6 +268,7 @@ export function DashboardPage() {
         <div className="dashboard-account">
           {user?.photoURL ? <img className="dashboard-avatar" src={user.photoURL} alt="" /> : <span className="dashboard-avatar dashboard-avatar-fallback">{initials}</span>}
           <span className="dashboard-account-name">{displayName}</span>
+          <a className="dashboard-signout" href="/account">Account</a>
           <button className="dashboard-signout" type="button" onClick={() => void handleSignOut()} disabled={isSigningOut}>
             {isSigningOut ? 'Signing out…' : 'Sign out'}
           </button>

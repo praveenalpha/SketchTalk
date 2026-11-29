@@ -6,7 +6,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "cleanup:deleted-projects": "node dist/cleanupProjectData.js",
+    "cleanup:deleted-projects": "node --env-file-if-exists=.env.worker.local dist/cleanupProjectData.js",
+    "cleanup:deleted-accounts": "node --env-file-if-exists=.env.worker.local dist/cleanupAccountData.js",
+    "cleanup:media-artifacts": "node --env-file-if-exists=.env.worker.local dist/cleanupMediaArtifacts.js",
     "generation-worker": "node --env-file-if-exists=.env.worker.local dist/generations/taskServer.js",
     "generation-worker:local": "node --env-file-if-exists=.env.worker.local dist/generations/localGenerationWorker.js",
     "voice-evaluation": "node --env-file-if-exists=.env.worker.local dist/narration/generateVoiceSamples.js"
