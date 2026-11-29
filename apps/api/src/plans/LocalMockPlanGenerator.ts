@@ -26,6 +26,24 @@ export class LocalMockPlanGenerator implements PlanGenerator {
 
   async generate(input: PlanGenerationInput) {
     const text = input.description.toLowerCase();
+    if (/\bpip\b/u.test(text) && /thirsty|garden|water|flower/u.test(text)) {
+      const parts = [
+        'One warm morning, Pip sees the garden flowers drooping in the bright sun.',
+        'Pip finds a little pot and fills it with water from the garden stream.',
+        'Carefully, Pip carries the water across the garden to the thirsty flowers.',
+        'Pip pours a little water around each flower and waits patiently.',
+        'Slowly, the petals lift and the colorful garden begins to bloom again.',
+        'Pip smiles as butterflies return. Caring for small things helps them grow.',
+      ];
+      return { output: makeScenes(input, parts, [
+        { type: 'story_scene', title: 'Pip and the thirsty garden', environment: 'garden', action: 'think', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'worried' }] },
+        { type: 'story_scene', title: 'A little pot of water', environment: 'garden', action: 'discover', prop: 'pot', characters: [{ type: 'child', name: 'Pip', emotion: 'curious' }] },
+        { type: 'story_scene', title: 'Across the garden', environment: 'garden', action: 'walk', prop: 'pot', characters: [{ type: 'child', name: 'Pip', emotion: 'brave' }] },
+        { type: 'story_scene', title: 'A drink for every flower', environment: 'garden', action: 'help', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'kind' }] },
+        { type: 'story_scene', title: 'The garden wakes up', environment: 'garden', action: 'grow', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'happy' }] },
+        { type: 'story_scene', title: 'Little things can bloom', environment: 'garden', action: 'celebrate', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'happy' }] },
+      ]), usage: { inputTokens: null, outputTokens: null } };
+    }
     if (!/crow|pebble|water pot|thirsty bird/u.test(text) && /firefl|love stor|romance|garden/u.test(text)) {
       const parts = [
         'At night, in a quiet garden, Lumi the firefly worries that her little light is too shy to be seen.',

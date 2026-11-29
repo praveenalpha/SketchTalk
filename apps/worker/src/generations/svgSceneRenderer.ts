@@ -67,16 +67,20 @@ function storyCharacter(character: StorySceneVisual['characters'][number], index
 }
 
 function storyScene(visual: StorySceneVisual, progress: number): string {
+  const nightSky = visual.environment === 'space' || (visual.environment === 'garden' && visual.characters.some((character) => character.type === 'firefly'));
   const sky: Record<StorySceneVisual['environment'], [string, string, string]> = {
     forest: ['#b9e9cc', '#e4f7ce', '#6fbd87'], garden: ['#334b83', '#7588ba', '#476a73'], pond: ['#80cde5', '#d8f3ec', '#4bafad'], classroom: ['#ffd6a3', '#fff0ce', '#e9a96b'], space: ['#263465', '#795bab', '#343b78'],
   };
-  const colors = sky[visual.environment];
-  const stars = visual.environment === 'garden' || visual.environment === 'space'
+  const colors = visual.environment === 'garden' && !nightSky ? ['#a9dcfa', '#fff4c4', '#72c879'] : sky[visual.environment];
+  const stars = nightSky
     ? Array.from({ length: 16 }, (_, index) => `<circle cx="${130 + ((index * 173) % 1020)}" cy="${105 + ((index * 71) % 180)}" r="${2 + (index % 3)}" fill="#fff4bc" opacity="${0.55 + ((index % 4) * 0.1)}"/>`).join('') : '';
   const hill = `<path d="M80 480Q260 ${420 + Math.sin(progress * Math.PI * 2) * 8} 430 470T820 470T1200 450V620H80Z" fill="${colors[2]}"/><path d="M80 530Q300 475 510 520T920 510T1200 500V620H80Z" fill="#4c936f" opacity=".48"/>`;
-  const titleColor = visual.environment === 'garden' || visual.environment === 'space' ? '#fff8d8' : '#304966';
-  const title = svgText(visual.title, 640, 130, 34, titleColor, 800);
-  return `<defs><linearGradient id="storybg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${colors[0]}"/><stop offset="100%" stop-color="${colors[1]}"/></linearGradient></defs><rect x="80" y="52" width="1120" height="568" rx="36" fill="url(#storybg)"/>${stars}${hill}<path d="M170 528Q400 503 570 540T930 530" fill="none" stroke="#bee7d1" stroke-width="9" stroke-linecap="round" opacity=".65"/>${title}${storyProp(visual, progress)}${visual.characters.map((character, index) => storyCharacter(character, index, visual, progress)).join('')}<circle cx="1060" cy="140" r="45" fill="#fff0a5" opacity=".8"/><circle cx="1080" cy="132" r="42" fill="${colors[0]}" opacity=".72"/>`;
+  const celestial = nightSky
+    ? '<circle cx="1060" cy="140" r="45" fill="#fff0a5" opacity=".8"/><circle cx="1080" cy="132" r="42" fill="#334b83" opacity=".72"/>'
+    : '<circle cx="1060" cy="140" r="42" fill="#ffd875" opacity=".9"/>';
+  const storyTitleColor = nightSky ? '#fff8d8' : '#304966';
+  const storyTitle = svgText(visual.title, 640, 130, 34, storyTitleColor, 800);
+  return `<defs><linearGradient id="storybg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${colors[0]}"/><stop offset="100%" stop-color="${colors[1]}"/></linearGradient></defs><rect x="80" y="52" width="1120" height="568" rx="36" fill="url(#storybg)"/>${stars}${hill}<path d="M170 528Q400 503 570 540T930 530" fill="none" stroke="#bee7d1" stroke-width="9" stroke-linecap="round" opacity=".65"/>${storyTitle}${storyProp(visual, progress)}${visual.characters.map((character, index) => storyCharacter(character, index, visual, progress)).join('')}${celestial}`;
 }
 
 function renderVisual(visual: SceneVisual, progress: number): string {
