@@ -8,7 +8,19 @@ import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDur
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getGeneration, getGenerationFeedback, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, submitGenerationFeedback, updateBrief, updateReviewDisposition, type GenerationFeedback } from './projectsApi';
+import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getGeneration, getGenerationFeedback, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, sendIdeaChat, submitGenerationFeedback, updateBrief, updateReviewDisposition, type GenerationFeedback, type IdeaChatMessage } from './projectsApi';
+
+type SpeechRecognitionResultEvent = Event & { results: ArrayLike<ArrayLike<{ transcript: string }>> };
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 import './dashboard.css';
 
 const workflowLabel: Record<ProjectResource['workflowStage'], string> = {
@@ -48,6 +60,12 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [voiceId, setVoiceId] = useState<UpdateBriefRequest['voiceId']>(defaultProjectSettings.voiceId);
   const [review, setReview] = useState<ReviewResource | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [ideaMessages, setIdeaMessages] = useState<IdeaChatMessage[]>([]);
+  const [ideaInput, setIdeaInput] = useState('');
+  const [ideaChatError, setIdeaChatError] = useState<string | null>(null);
+  const [isSendingIdea, setIsSendingIdea] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [speechMessage, setSpeechMessage] = useState<string | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
   const [updatingFindingId, setUpdatingFindingId] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanResource | null>(null);
@@ -129,6 +147,10 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     setError(null);
     setProject(null);
     setPlan(null);
+    setIdeaMessages([]);
+    setIdeaIdeas([]);
+    setIdeaInput('');
+    setIdeaChatError(null);
     setIsEditing(false);
     setSaveMessage(null);
     void load(controller.signal)
@@ -150,6 +172,64 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       document.title = 'SketchTalk — Turn ideas into animated stories';
     };
   }, [load, restoreReview, restorePlan, restoreGeneration]);
+
+  const sendIdeaMessage = async (rawMessage = ideaInput) => {
+    const text = rawMessage.trim();
+    if (!user || !text || isSendingIdea || [...text].length > 1200 || ideaMessages.length >= 12) return;
+    const userMessage: IdeaChatMessage = { role: 'user', content: text };
+    const pendingMessages = [...ideaMessages, userMessage];
+    setIdeaMessages(pendingMessages);
+    setIdeaInput('');
+    setIdeaChatError(null);
+    setIsSendingIdea(true);
+    try {
+      const response = await sendIdeaChat(await user.getIdToken(), projectId, pendingMessages);
+      setIdeaMessages([...pendingMessages, { role: 'assistant', content: response.reply }]);
+      setIdeaIdeas(response.ideas);
+    } catch (cause: unknown) {
+      setIdeaMessages(ideaMessages);
+      setIdeaInput(text);
+      setIdeaChatError(cause instanceof ProjectsApiError ? cause.message : 'The idea assistant could not respond. Please try again.');
+    } finally {
+      setIsSendingIdea(false);
+    }
+  };
+
+  const [ideaIdeas, setIdeaIdeas] = useState<Array<{ title: string; description: string }>>([]);
+
+  const startVoiceInput = () => {
+    const speechWindow = window as Window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
+    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setSpeechMessage('Speech input is not available in this browser. You can still type your idea.');
+      return;
+    }
+    setSpeechMessage('Speak your idea. The recognized words will appear in the text box for you to review.');
+    const recognition = new Recognition();
+    recognition.lang = navigator.language || 'en-IN';
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result[0]?.transcript ?? '').join(' ').trim();
+      if (transcript) setIdeaInput((current) => current ? `${current} ${transcript}` : transcript);
+    };
+    recognition.onerror = () => {
+      setSpeechMessage('Speech recognition stopped. Check microphone permission or type your idea instead.');
+      setIsListening(false);
+    };
+    recognition.onend = () => setIsListening(false);
+    setIsListening(true);
+    try { recognition.start(); }
+    catch { setIsListening(false); setSpeechMessage('Speech recognition could not start. You can type your idea instead.'); }
+  };
+
+  const useIdeaAsBrief = (idea: { title: string; description: string }) => {
+    if (!project || isSaving || isReviewing || planHasChanges) return;
+    setDescription(idea.description);
+    setDuration(project.brief.targetDurationSeconds);
+    setVoiceId(project.brief.voiceId);
+    setSaveMessage(`“${idea.title}” is ready to review. Save it as a new brief version when you’re happy with it.`);
+    setIsEditing(true);
+  };
 
   const handleRetry = async () => {
     setIsLoading(true);
@@ -528,11 +608,41 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             </section>
             <section className="project-review-panel" aria-labelledby="project-review-title">
               <div className="project-review-heading">
-                <div><span className="dashboard-coming-soon">ADVISORY REVIEW</span><h2 id="project-review-title">Make the idea clearer</h2></div>
+                <div><span className="dashboard-coming-soon">IDEA STUDIO</span><h2 id="project-review-title">Make the idea clearer</h2></div>
                 <button className="dashboard-primary-action" type="button" onClick={() => void runReview(Boolean(review))} disabled={isReviewing || isEditing || isSaving}>
-                  {isReviewing ? 'Reviewing…' : review ? 'Review again' : 'Review my idea'}
+                  {isReviewing ? 'Reviewing…' : review ? 'Review again' : 'Review saved idea'}
                 </button>
               </div>
+              <div className="idea-chat" aria-label="Chat with SketchTalk Idea Studio">
+                <div className="idea-chat-messages" aria-live="polite" aria-relevant="additions text">
+                  {ideaMessages.length === 0 ? (
+                    <div className="idea-chat-welcome"><span className="idea-chat-sparkle" aria-hidden="true">✦</span><div><strong>Let’s find the story inside your idea.</strong><p>Tell me who it’s for, what you want to explain, or ask for a few story directions.</p></div></div>
+                  ) : ideaMessages.map((message, index) => (
+                    <div className={`idea-chat-message ${message.role === 'user' ? 'idea-chat-message-user' : 'idea-chat-message-assistant'}`} key={`${message.role}-${index}`}>
+                      <span className="idea-chat-speaker">{message.role === 'user' ? 'You' : 'SketchTalk'}</span><p>{message.content}</p>
+                    </div>
+                  ))}
+                  {isSendingIdea && <p className="project-review-loading" role="status">SketchTalk is thinking of a few directions…</p>}
+                </div>
+                {ideaIdeas.length > 0 && <div className="idea-chat-ideas" aria-label="Suggested video ideas">
+                  <h3>A few directions to explore</h3>
+                  {ideaIdeas.map((idea, index) => <article className="idea-chat-card" key={`${idea.title}-${index}`}><h4>{idea.title}</h4><p>{idea.description}</p><button type="button" className="project-edit-button" onClick={() => useIdeaAsBrief(idea)} disabled={isEditing || isSaving || isReviewing || planHasChanges}>Use this idea</button></article>)}
+                </div>}
+                {ideaChatError && <p className="project-review-error" role="alert">{ideaChatError}</p>}
+                {speechMessage && <p className="project-review-loading" role="status">{speechMessage}</p>}
+                <form className="idea-chat-composer" onSubmit={(event) => { event.preventDefault(); void sendIdeaMessage(); }}>
+                  <label className="visually-hidden" htmlFor="idea-chat-input">Describe your video idea or ask for suggestions</label>
+                  <textarea id="idea-chat-input" rows={3} maxLength={2400} value={ideaInput} onChange={(event) => setIdeaInput(event.target.value)} placeholder="For example: I want a fun story about a clever crow for children around 10…" disabled={isSendingIdea || ideaMessages.length >= 12} />
+                  <div className="idea-chat-composer-actions">
+                    <button className="project-edit-button" type="button" onClick={startVoiceInput} disabled={isSendingIdea || isListening || ideaMessages.length >= 12} aria-label="Speak your idea">{isListening ? 'Listening…' : '🎙 Speak'}</button>
+                    <span className="idea-chat-count">{[...ideaInput].length} / 1,200</span>
+                    <button className="dashboard-primary-action" type="submit" disabled={isSendingIdea || !ideaInput.trim() || [...ideaInput.trim()].length > 1200 || ideaMessages.length >= 12}>{isSendingIdea ? 'Thinking…' : 'Send idea'}</button>
+                  </div>
+                </form>
+                {ideaMessages.length >= 12 && <button type="button" className="project-edit-button" onClick={() => { setIdeaMessages([]); setIdeaIdeas([]); setIdeaChatError(null); }}>Start a new chat</button>}
+                <p className="idea-chat-privacy">This chat stays in this browser session and is not saved to your project. With live Gemini enabled, sending a message also sends this project’s title, saved description, and target length to Google. Free-tier content may be used to improve Google products, so avoid sensitive or identifying details. Speech recognition is handled by your browser and may use a remote speech service; the transcript stays in the composer until you send it. You can always type instead.</p>
+              </div>
+              <div className="project-review-divider"><span>ADVISORY REVIEW</span></div>
               <p className="project-review-disclaimer">Your saved description is processed by SketchTalk’s configured review service. When live review is enabled, that service is Google Gemini. Suggestions are advisory, not a fact-check; please verify important claims yourself. Accepting a suggestion records your choice but does not edit your description.</p>
               {reviewError && <p className="project-review-error" role="alert">{reviewError}</p>}
               {isReviewing && <p className="project-review-loading" role="status">Checking the saved version of your description…</p>}

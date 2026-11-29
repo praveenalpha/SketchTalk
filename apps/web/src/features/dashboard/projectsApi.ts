@@ -174,6 +174,34 @@ export function deleteProject(idToken: string, projectId: string): Promise<Delet
   );
 }
 
+export type IdeaChatMessage = { role: 'user' | 'assistant'; content: string };
+export type IdeaChatIdea = { title: string; description: string };
+export type IdeaChatResponse = { reply: string; ideas: IdeaChatIdea[] };
+
+export async function sendIdeaChat(
+  idToken: string,
+  projectId: string,
+  messages: IdeaChatMessage[],
+): Promise<IdeaChatResponse> {
+  const response = await requestProjectApi<unknown>(
+    idToken,
+    `/projects/${encodeURIComponent(projectId)}/idea-chat`,
+    'POST',
+    { messages },
+  );
+  if (typeof response !== 'object' || response === null || !('reply' in response)
+    || typeof response.reply !== 'string' || !('ideas' in response) || !Array.isArray(response.ideas)
+    || response.ideas.length > 3) throw new ProjectsApiError('The idea assistant returned an unreadable response.');
+  const ideas = response.ideas.map((idea): IdeaChatIdea => {
+    if (typeof idea !== 'object' || idea === null || !('title' in idea) || typeof idea.title !== 'string'
+      || !('description' in idea) || typeof idea.description !== 'string') {
+      throw new ProjectsApiError('The idea assistant returned an unreadable response.');
+    }
+    return { title: idea.title, description: idea.description };
+  });
+  return { reply: response.reply, ideas };
+}
+
 export interface ReviewResponse {
   review: ReviewResource;
   cached: boolean;

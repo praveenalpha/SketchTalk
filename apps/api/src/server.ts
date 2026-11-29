@@ -10,6 +10,7 @@ import { registerGetProjectRoute } from './projects/getProject.js';
 import { registerListProjectsRoute } from './projects/listProjects.js';
 import { registerRenameProjectRoute } from './projects/renameProject.js';
 import { registerUpdateBriefRoute } from './projects/updateBrief.js';
+import { registerIdeaChatRoute } from './projects/ideaChat.js';
 import { registerReviewRoutes } from './reviews/reviewRoutes.js';
 import { registerPlanRoutes } from './plans/planRoutes.js';
 import { registerGenerationRoutes } from './generations/generationRoutes.js';
@@ -133,6 +134,7 @@ export function buildServer(): FastifyInstance {
   registerGetProjectRoute(app);
   registerRenameProjectRoute(app);
   registerUpdateBriefRoute(app);
+  registerIdeaChatRoute(app);
   registerReviewRoutes(app);
   registerPlanRoutes(app);
   registerGenerationRoutes(app);

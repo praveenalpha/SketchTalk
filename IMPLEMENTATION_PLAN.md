@@ -1,6 +1,18 @@
 # SketchTalk — Implementation Plan
 
 **Status:** Phases 0–7 implementation is present. Phase 8 repository preparation is implemented; staging deployment, private beta, and public release review still require live cloud setup and operator sign-off.
+
+### Product pivot addendum — Idea Studio
+
+The existing “Make the idea clearer” area now includes a conversational Idea Studio for brainstorming, with optional browser speech input. It is intentionally separate from advisory review and script/scene planning. Chat is session-only in the browser; selecting a suggestion fills the editable brief so the creator can review and explicitly save a new version.
+
+- [x] Add an owner-authenticated API route with bounded message validation and a separate Gemini provider switch.
+- [x] Keep the Gemini key server-side, leave review/planning provider settings untouched, and cap live Idea Studio attempts at 20 per user per UTC day.
+- [x] Add in-memory chat UI, idea cards, explicit “Use this idea” editing handoff, and browser speech recognition with typed fallback.
+- [x] Document the provider data flow and do not persist or log chat text.
+- [ ] Validate the API key and make one live Gemini request after network access is available; verify the rendered browser interaction and microphone permissions.
+
+**Local configuration:** `.env.api.local` contains the server key and now opts only `IDEA_ASSISTANT_PROVIDER=gemini` with `IDEA_ASSISTANT_MODEL=gemini-2.5-flash-lite`. Presence was verified without revealing the key. A provider request was not made from the current environment, so key validity and live quota are still unconfirmed. Free-tier Google terms may permit submitted content to improve Google products; the UI and privacy notice disclose this and advise against sensitive content.
 **Plan style:** Small numbered steps; an explicitly requested phase batch may implement its full step range together
 **Source of truth:** PRD, architecture, database design, and API contracts linked from [README](./README.md)
 

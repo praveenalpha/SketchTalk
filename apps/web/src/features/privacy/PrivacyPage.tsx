@@ -41,9 +41,10 @@ export function PrivacyPage() {
         <section aria-labelledby="privacy-services-title">
           <h2 id="privacy-services-title">Services used</h2>
           <p>
-            Google and Firebase process sign-in information under their own privacy terms. The local mock review and planner do not send prompts to an external AI service. If the operator enables live Gemini mode, the project description and selected duration are sent for review; plan generation can send the description, target duration, and optional advisory review summary. Live provider mode is separately configured and disabled by default. If a production TTS provider is enabled, the approved scene narration text is sent to that provider to synthesize audio. Private video and caption files are delivered through short-lived links and are never stored in a public bucket.
+            Google and Firebase process sign-in information under their own privacy terms. The local mock review, planner, and Idea Studio do not send prompts to an external AI service. If the operator enables live Gemini review, the project description and selected duration are sent for review; plan generation can send the description, target duration, and optional advisory review summary. When live Idea Studio is enabled, the current project context and the messages in the current browser-session chat are sent to Google Gemini. SketchTalk does not save that chat transcript. Gemini free-tier content may be used by Google to improve its products, so do not include sensitive or identifying details. Live provider settings are separate by feature. If a production TTS provider is enabled, the approved scene narration text is sent to that provider to synthesize audio. Private video and caption files are delivered through short-lived links and are never stored in a public bucket.
           </p>
           <ul>
+            <li><a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Gemini API Additional Terms of Service</a></li>
             <li><a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google Privacy Policy</a></li>
             <li><a href="https://firebase.google.com/support/privacy" target="_blank" rel="noreferrer">Firebase Privacy and Security</a></li>
           </ul>

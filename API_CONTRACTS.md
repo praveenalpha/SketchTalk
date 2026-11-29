@@ -675,6 +675,39 @@ Returns `{ "feedback": null }` or the authenticated owner's saved `{ "rating": 1
 
 Accepts only integer `rating` 1–5 and `category` `overall`, `narration`, `visuals`, `captions`, or `technical`. A user can update their rating for the same ready video. Free text is not accepted. Returns `200 { "status": "recorded" }`.
 
+### 5.21 Idea Studio chat
+
+#### `POST /v1/projects/{projectId}/idea-chat`
+
+Requires Firebase authentication and project ownership. Sends a short, in-memory conversation plus the current saved project title, description, and target duration to the configured idea assistant. Chat messages are not written to Firestore. When `IDEA_ASSISTANT_PROVIDER=gemini`, the prompt is sent to Google Gemini using the server-only `GEMINI_API_KEY`; this provider switch is independent from brief review and plan generation. Gemini calls are capped at 20 attempts per user per UTC day. Provider requests use structured JSON output, no search grounding, and no more than 1,200 output tokens.
+
+**Request**
+
+```json
+{
+  "messages": [
+    { "role": "user", "content": "I want a fun fable for children around 10." },
+    { "role": "assistant", "content": "Would you like a classic fable or a new story?" },
+    { "role": "user", "content": "Give me three classic-inspired directions." }
+  ]
+}
+```
+
+Messages alternate roles, contain 1–1,200 trimmed Unicode code points each, and the request contains at most 12 messages ending in a user message. The API accepts at most three ideas.
+
+**Response — `200 OK`**
+
+```json
+{
+  "reply": "Here are a few directions you could take.",
+  "ideas": [
+    { "title": "The patient crow", "description": "Tell a child-friendly story about a thirsty crow who solves a problem one pebble at a time." }
+  ]
+}
+```
+
+The local mock provider is the default. User-provided chat text is not logged or persisted by SketchTalk. Operators must explain the configured provider’s data terms before enabling it. Web Speech recognition is browser-dependent; recognized text is inserted into the composer and is not sent until the user submits it.
+
 ## 6. Common validation rules
 
 - `description`: required on project create and brief replacement; maximum 10,000 Unicode code points after trimming; reject empty text.
