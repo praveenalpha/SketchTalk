@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
 import type { PlanResource } from '@sketchtalk/contracts/planPolicy';
 import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
@@ -65,11 +65,13 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [ideaInput, setIdeaInput] = useState('');
   const [ideaChatError, setIdeaChatError] = useState<string | null>(null);
   const [isSendingIdea, setIsSendingIdea] = useState(false);
+  const [isUsingIdea, setIsUsingIdea] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speechMessage, setSpeechMessage] = useState<string | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
   const [updatingFindingId, setUpdatingFindingId] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanResource | null>(null);
+  const planPanelRef = useRef<HTMLElement | null>(null);
   const [scriptDraft, setScriptDraft] = useState('');
   const [sceneDrafts, setSceneDrafts] = useState<PlanScene[]>([]);
   const [planError, setPlanError] = useState<string | null>(null);
@@ -223,13 +225,65 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     catch { setIsListening(false); setSpeechMessage('Speech recognition could not start. You can type your idea instead.'); }
   };
 
-  const useIdeaAsBrief = (idea: { title: string; description: string }) => {
-    if (!project || isSaving || isReviewing || planHasChanges) return;
-    setDescription(idea.description);
-    setDuration(project.brief.targetDurationSeconds);
-    setVoiceId(project.brief.voiceId);
-    setSaveMessage(`“${idea.title}” is ready to review. Save it as a new brief version when you’re happy with it.`);
-    setIsEditing(true);
+  const useIdeaAsBrief = async (idea: { title: string; description: string }) => {
+    if (!user || !project || isSaving || isUsingIdea || isReviewing || isGeneratingPlan || isSavingPlan
+      || planHasChanges || generation?.status === 'queued' || generation?.status === 'running') return;
+    setIsUsingIdea(true);
+    setIsSaving(true);
+    setPlanError(null);
+    setSaveMessage(null);
+    try {
+      const saved = await updateBrief(await user.getIdToken(), projectId, {
+        expectedRevision: project.brief.revision,
+        description: idea.description,
+        targetDurationSeconds: project.brief.targetDurationSeconds,
+        language: project.brief.language,
+        voiceId: project.brief.voiceId,
+        visualStyleId: project.brief.visualStyleId,
+      });
+      setProject(saved);
+      setDescription(saved.brief.description);
+      setDuration(saved.brief.targetDurationSeconds);
+      setVoiceId(saved.brief.voiceId);
+      setReview(null);
+      setReviewError(null);
+      setPlan(null);
+      setGeneration(null);
+      setVideoUrl(null);
+      setCaptionsUrl(null);
+      setScriptDraft('');
+      setSceneDrafts([]);
+      setAcknowledgedPlanHash(null);
+      setSaveMessage(`“${idea.title}” was saved as brief version ${saved.brief.revision}. Creating a script and scene draft for you to review.`);
+      setIsSaving(false);
+      setIsGeneratingPlan(true);
+      planPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      const response = await createPlan(await user.getIdToken(), projectId, {
+        briefVersionId: saved.brief.versionId,
+      });
+      if (!response.isCurrent || response.plan.briefVersionId !== saved.brief.versionId) {
+        const current = await load();
+        setProject(current);
+        await restorePlan(current);
+        setPlanError('The saved idea changed while its story draft was being created. Reload the project and try again.');
+        planPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      setPlan(response.plan);
+      setScriptDraft(response.plan.scriptText);
+      setSceneDrafts(response.plan.scenes);
+      setGeneration(null);
+      setProject(await load());
+      planPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (cause: unknown) {
+      setPlanError(cause instanceof ProjectsApiError ? cause.message : 'We could not turn this idea into a story draft. Please try again.');
+      planPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } finally {
+      setIsSaving(false);
+      setIsGeneratingPlan(false);
+      setIsUsingIdea(false);
+    }
   };
 
   const handleRetry = async () => {
@@ -627,7 +681,8 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </div>
                 {ideaIdeas.length > 0 && <div className="idea-chat-ideas" aria-label="Suggested video ideas">
                   <h3>A few directions to explore</h3>
-                  {ideaIdeas.map((idea, index) => <article className="idea-chat-card" key={`${idea.title}-${index}`}><h4>{idea.title}</h4><p>{idea.description}</p><button type="button" className="project-edit-button" onClick={() => useIdeaAsBrief(idea)} disabled={isEditing || isSaving || isReviewing || planHasChanges}>Use this idea</button></article>)}
+                  <p className="idea-chat-selection-note">Choose an idea to save it as a new project description, create a script and scene draft, and jump to it for review.</p>
+                  {ideaIdeas.map((idea, index) => <article className="idea-chat-card" key={`${idea.title}-${index}`}><h4>{idea.title}</h4><p>{idea.description}</p><button type="button" className="project-edit-button" onClick={() => void useIdeaAsBrief(idea)} disabled={isEditing || isSaving || isUsingIdea || isGeneratingPlan || isReviewing || planHasChanges || generation?.status === 'queued' || generation?.status === 'running'}>{isUsingIdea ? 'Preparing story draft…' : 'Use this idea'}</button></article>)}
                 </div>}
                 {ideaChatError && <p className="project-review-error" role="alert">{ideaChatError}</p>}
                 {speechMessage && <p className="project-review-loading" role="status">{speechMessage}</p>}
@@ -670,7 +725,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </div>
               )}
             </section>
-            <section className="project-plan-panel" aria-labelledby="project-plan-title">
+            <section ref={planPanelRef} className="project-plan-panel" aria-labelledby="project-plan-title">
               <div className="project-plan-heading">
                 <div><span className="dashboard-coming-soon">SCRIPT & SCENES</span><h2 id="project-plan-title">Shape the story before it moves</h2></div>
                 <button className="dashboard-primary-action" type="button" onClick={() => void generatePlan()} disabled={isGeneratingPlan || isSavingPlan || isEditing || isReviewing || planHasChanges}>

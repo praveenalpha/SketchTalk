@@ -4,11 +4,12 @@
 
 ### Product pivot addendum — Idea Studio
 
-The existing “Make the idea clearer” area now includes a conversational Idea Studio for brainstorming, with optional browser speech input. It is intentionally separate from advisory review and script/scene planning. Chat is session-only in the browser; selecting a suggestion fills the editable brief so the creator can review and explicitly save a new version.
+The existing “Make the idea clearer” area now includes a conversational Idea Studio for brainstorming, with optional browser speech input. Chat is session-only in the browser. Selecting a suggestion explicitly saves it as a new brief version, creates a script/scene draft, and moves the creator to that draft for review; approval before video generation remains a separate action.
 
 - [x] Add an owner-authenticated API route with bounded message validation and a separate Gemini provider switch.
 - [x] Keep the Gemini key server-side, leave review/planning provider settings untouched, and cap live Idea Studio attempts at 20 per user per UTC day.
-- [x] Add in-memory chat UI, idea cards, explicit “Use this idea” editing handoff, and browser speech recognition with typed fallback.
+- [x] Add in-memory chat UI, idea cards, “Use this idea” handoff, and browser speech recognition with typed fallback.
+- [x] Update the “Use this idea” action to save a new brief version, create its script/scene draft through the configured plan provider, and scroll to “Shape the story before it moves.”
 - [x] Document the provider data flow and do not persist or log chat text.
 - [ ] Validate the API key and make one live Gemini request after network access is available; verify the rendered browser interaction and microphone permissions.
 
