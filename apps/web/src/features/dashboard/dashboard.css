@@ -230,10 +230,10 @@
 .project-plan-empty { margin: 20px 0 0; padding: 18px; border: 1px dashed #d8e3cb; border-radius: 14px; background: rgba(255, 255, 255, .7); }
 .project-plan-editor { display: grid; gap: 10px; margin-top: 22px; }
 .project-plan-editor > label, .project-scene-card > label { margin-top: 8px; color: var(--ink); font-size: 12px; font-weight: 750; }
-.project-plan-editor input, .project-plan-editor textarea { width: 100%; border: 1px solid #e3e5d9; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
-.project-plan-editor input { min-height: 42px; padding: 8px 12px; }
+.project-plan-editor input:not([type="checkbox"]), .project-plan-editor textarea { width: 100%; border: 1px solid #e3e5d9; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.project-plan-editor input:not([type="checkbox"]) { min-height: 42px; padding: 8px 12px; }
 .project-plan-editor textarea { min-height: 105px; padding: 12px; resize: vertical; line-height: 1.6; }
-.project-plan-editor input:focus, .project-plan-editor textarea:focus { outline: 3px solid rgba(112, 159, 83, .18); border-color: #82a967; }
+.project-plan-editor input:not([type="checkbox"]):focus, .project-plan-editor textarea:focus { outline: 3px solid rgba(112, 159, 83, .18); border-color: #82a967; }
 .project-plan-status-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 11px; }
 .plan-approved, .plan-draft { padding: 6px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
 .plan-approved { color: #276444; background: #e5f5e9; }
@@ -248,7 +248,7 @@
 .project-scene-order-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .project-plan-editor > .project-plan-estimate, .project-scene-card > .project-plan-estimate { margin: 0; font-size: 11px; }
 .project-plan-timing-warning { display: flex; align-items: flex-start; gap: 9px; max-width: 760px; padding: 12px 14px; border: 1px solid #e9b65b; border-radius: 12px; color: #744b11; background: #fff7e8; font-size: 12px; line-height: 1.55; }
-.project-plan-timing-warning input { flex: 0 0 auto; margin-top: 2px; accent-color: #d89125; }
+.project-plan-timing-warning input[type="checkbox"] { width: 16px; height: 16px; min-height: 16px; flex: 0 0 16px; margin: 2px 0 0; padding: 0; accent-color: #d89125; }
 .project-plan-total { margin: 6px 0; color: var(--ink); font-size: 12px; font-weight: 750; }
 .project-plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 .project-plan-actions button { min-height: 42px; }
