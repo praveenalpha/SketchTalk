@@ -1,0 +1,44 @@
+{
+  "title": "Mina and the Lantern",
+  "brief": "At twilight, Mina the red panda finds a glowing lantern by a mossy woodland arch. She reaches for the ring, picks it up, and beams as the warm light rises.",
+  "fps": 24,
+  "artwork": {
+    "woodland": { "file": "arch-background.png" },
+    "lantern": { "file": "lantern.png", "crop": [244, 0, 660, 1353], "origin": [321, 35] },
+    "mina-curious": { "file": "mina-sheet.png", "crop": [0, 0, 656, 580], "origin": [298, 553] },
+    "mina-reach": { "file": "mina-sheet.png", "crop": [656, 0, 656, 580], "origin": [243, 553], "grip": [623, 524] },
+    "mina-hold": { "file": "mina-sheet.png", "crop": [0, 581, 656, 618], "origin": [304, 589], "grip": [539, 354] },
+    "mina-delight": { "file": "mina-sheet.png", "crop": [656, 581, 656, 618], "origin": [298, 589], "grip": [548, 353] }
+  },
+  "shots": [
+    {
+      "id": "reach",
+      "frames": 78,
+      "background": "woodland",
+      "camera": { "x": 620, "y": 465, "zoom": 1.04 },
+      "prop": { "asset": "lantern", "x": 715.6, "y": 544.7, "scale": 0.080, "lightOffsetY": 68 },
+      "poses": [
+        { "frame": 0, "asset": "mina-curious", "x": 438, "y": 602, "scale": 0.56, "angle": 0 },
+        { "frame": 32, "asset": "mina-curious", "x": 471, "y": 598, "scale": 0.56, "angle": 4 },
+        { "frame": 44, "asset": "mina-reach", "x": 476, "y": 598, "scale": 0.56, "angle": -7 },
+        { "frame": 63, "asset": "mina-reach", "x": 507, "y": 598, "scale": 0.56, "angle": -10 },
+        { "frame": 77, "asset": "mina-reach", "x": 507, "y": 598, "scale": 0.56, "angle": -10 }
+      ]
+    },
+    {
+      "id": "lift-and-react",
+      "frames": 92,
+      "background": "woodland",
+      "camera": { "x": 639, "y": 481, "zoom": 1.17 },
+      "prop": { "asset": "lantern", "x": 715.6, "y": 544.7, "scale": 0.080, "lightOffsetY": 68, "attachFrame": 0 },
+      "poses": [
+        { "frame": 0, "asset": "mina-hold", "x": 548, "y": 621, "scale": 0.56, "angle": 19 },
+        { "frame": 14, "asset": "mina-hold", "x": 544, "y": 615, "scale": 0.56, "angle": 15 },
+        { "frame": 45, "asset": "mina-hold", "x": 518, "y": 610, "scale": 0.56, "angle": -8 },
+        { "frame": 53, "asset": "mina-delight", "x": 512, "y": 607, "scale": 0.56, "angle": -10 },
+        { "frame": 72, "asset": "mina-delight", "x": 516, "y": 610, "scale": 0.56, "angle": -5 },
+        { "frame": 91, "asset": "mina-delight", "x": 518, "y": 611, "scale": 0.56, "angle": -6 }
+      ]
+    }
+  ]
+}
