@@ -1,17 +1,14 @@
 import type { PlanDraftInput } from '@sketchtalk/contracts/planPolicy';
 import type { PlanGenerationInput, PlanGenerator } from './PlanGenerator.js';
+import { crowFablePlan, isCrowFable } from './crowFablePlan.js';
 
 function sceneDurations(target: number): number[] {
   const base = Math.floor(target / 6);
   return Array.from({ length: 6 }, (_, index) => base + (index < target % 6 ? 1 : 0));
 }
 
-function makeScenes(
-  input: PlanGenerationInput,
-  scriptParts: string[],
-  visuals: PlanDraftInput['scenes'][number]['visual'][],
-  durations = sceneDurations(input.targetDurationSeconds),
-): PlanDraftInput {
+function makeScenes(input: PlanGenerationInput, scriptParts: string[], visuals: PlanDraftInput['scenes'][number]['visual'][]): PlanDraftInput {
+  const durations = sceneDurations(input.targetDurationSeconds);
   const scenes = scriptParts.map((narrationText, index) => ({
     sceneId: `scene-${String(index + 1).padStart(2, '0')}`,
     order: index + 1,
@@ -26,10 +23,13 @@ function makeScenes(
 export class LocalMockPlanGenerator implements PlanGenerator {
   readonly provider = 'local-mock';
   readonly modelId = 'deterministic-plan-v1';
-  readonly promptVersion = 'mock-plan-v2';
+  readonly promptVersion = 'mock-plan-v3';
 
   async generate(input: PlanGenerationInput) {
     const text = input.description.toLowerCase();
+    if (isCrowFable(text)) {
+      return { output: crowFablePlan(input.targetDurationSeconds), usage: { inputTokens: null, outputTokens: null } };
+    }
     if (/\bpip\b/u.test(text) && /thirsty|garden|water|flower/u.test(text)) {
       const parts = [
         'One warm morning, Pip sees the garden flowers drooping in the bright sun.',
@@ -48,7 +48,7 @@ export class LocalMockPlanGenerator implements PlanGenerator {
         { type: 'story_scene', title: 'Little things can bloom', environment: 'garden', action: 'celebrate', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'happy' }] },
       ]), usage: { inputTokens: null, outputTokens: null } };
     }
-    if (!/crow|pebble|water pot|thirsty bird/u.test(text) && /firefl|love stor|romance|garden/u.test(text)) {
+    if (/firefl|love stor|romance|garden/u.test(text)) {
       const parts = [
         'At night, in a quiet garden, Lumi the firefly worries that her little light is too shy to be seen.',
         'Milo appears nearby, and the two fireflies discover that the garden feels warmer when they glow together.',
@@ -65,24 +65,6 @@ export class LocalMockPlanGenerator implements PlanGenerator {
         { type: 'story_scene', title: 'A shared glow', environment: 'garden', action: 'help', prop: 'flower', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'brave' }, { type: 'firefly', name: 'Milo', emotion: 'kind' }] },
         { type: 'story_scene', title: 'Small lights, brighter together', environment: 'garden', action: 'celebrate', prop: 'star', characters: [{ type: 'firefly', name: 'Lumi', emotion: 'happy' }, { type: 'firefly', name: 'Milo', emotion: 'happy' }] },
       ]), usage: { inputTokens: null, outputTokens: null } };
-    }
-    if (/crow|pebble|water pot|thirsty bird/u.test(text)) {
-      const parts = [
-        'A thirsty crow flies over dry fields, looking for water.',
-        'Under a tree, it spots a clay pot and lands.',
-        'The crow reaches down, but the water is too low.',
-        'Then it spots a pebble and picks it up.',
-        'Plop, plop, plop! Each pebble brings the water a little higher.',
-        'Now the crow can reach the water. It takes a long drink.',
-      ];
-      return { output: makeScenes(input, parts, [
-        { type: 'story_scene', title: 'Searching for water', environment: 'garden', action: 'fly', prop: 'none', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'worried' }] },
-        { type: 'story_scene', title: 'A clay pot', environment: 'garden', action: 'land', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'curious' }] },
-        { type: 'story_scene', title: 'The water is too low', environment: 'garden', action: 'reach', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'worried' }] },
-        { type: 'story_scene', title: 'A clever idea', environment: 'garden', action: 'pick_up', prop: 'pebble', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'curious' }] },
-        { type: 'story_scene', title: 'Pebbles raise the water', environment: 'garden', action: 'drop', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'brave' }] },
-        { type: 'story_scene', title: 'A refreshing drink', environment: 'garden', action: 'drink', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
-      ], [4, 4, 5, 4, 8, 5].map((seconds) => seconds * input.targetDurationSeconds / 30)), usage: { inputTokens: null, outputTokens: null } };
     }
     if (/binary search|sorted array|sorted list/u.test(text)) {
       const parts = [
