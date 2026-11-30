@@ -7,9 +7,9 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getFirebaseAuth, getFirebaseWebSetup } from '../../lib/firebase';
-import { ensureUserProfile, updateCreatorType, type CreatorType } from './userProfile';
+import { ensureUserProfile, ProfileSetupTimeoutError, updateCreatorType, type CreatorType } from './userProfile';
 
 type AuthContextValue = {
   user: User | null;
@@ -56,6 +56,19 @@ function friendlyAuthError(error: unknown): string {
   }
 }
 
+function friendlyProfileError(error: unknown): string {
+  const code = errorCode(error);
+  if (error instanceof ProfileSetupTimeoutError || code === 'unavailable' || code === 'deadline-exceeded') {
+    return import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
+      ? 'SketchTalk could not load your profile. Make sure the Firestore emulator is running, then retry.'
+      : 'SketchTalk could not load your profile. Check your connection, then retry.';
+  }
+  if (code === 'permission-denied' || code === 'unauthenticated') {
+    return 'SketchTalk could not access your profile. Sign out and back in, then retry if needed.';
+  }
+  return 'SketchTalk could not prepare your profile. Please retry.';
+}
+
 function shouldUseRedirect(): boolean {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
@@ -67,7 +80,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const profileRequest = useRef(0);
   const { ready: isConfigured } = getFirebaseWebSetup();
+
+  const prepareProfile = useCallback(async (uid: string) => {
+    const request = ++profileRequest.current;
+    setIsLoading(true);
+    setProfileError(null);
+
+    try {
+      const savedCreatorType = await ensureUserProfile(uid);
+      if (request === profileRequest.current) setCreatorType(savedCreatorType);
+    } catch (error) {
+      if (request === profileRequest.current) setProfileError(friendlyProfileError(error));
+    } finally {
+      if (request === profileRequest.current) setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -76,28 +105,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      if (nextUser) setIsLoading(true);
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
-      if (!nextUser) setCreatorType(null);
-      setProfileError(null);
-      if (!nextUser) {
-        setIsLoading(false);
+      setCreatorType(null);
+      if (nextUser) {
+        void prepareProfile(nextUser.uid);
         return;
       }
 
-      try {
-        const savedCreatorType = await ensureUserProfile(nextUser.uid);
-        setCreatorType(savedCreatorType);
-      } catch {
-        setProfileError('We could not prepare your saved profile. Check that Cloud Firestore is enabled and its security rules are published, then try again.');
-      } finally {
-        setIsLoading(false);
-      }
+      profileRequest.current += 1;
+      setProfileError(null);
+      setIsLoading(false);
     }, () => {
+      profileRequest.current += 1;
       setUser(null);
       setCreatorType(null);
-      setProfileError('We could not restore your sign-in session. Please sign in again.');
+      setProfileError(null);
+      setSignInError('We could not restore your sign-in session. Please sign in again.');
       setIsLoading(false);
     });
 
@@ -105,8 +129,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSignInError(friendlyAuthError(error));
     });
 
-    return unsubscribe;
-  }, []);
+    return () => {
+      profileRequest.current += 1;
+      unsubscribe();
+    };
+  }, [prepareProfile]);
 
   const signInWithGoogle = useCallback(async () => {
     setSignInError(null);
@@ -135,18 +162,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const retryProfile = useCallback(async () => {
-    if (!user) return;
-    setIsLoading(true);
-    setProfileError(null);
-    try {
-      const savedCreatorType = await ensureUserProfile(user.uid);
-      setCreatorType(savedCreatorType);
-    } catch {
-      setProfileError('We could not save your profile yet. Check that Cloud Firestore is enabled and its security rules are published, then try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [user]);
+    if (user && getFirebaseAuth()?.currentUser?.uid === user.uid) await prepareProfile(user.uid);
+  }, [prepareProfile, user]);
 
   const saveCreatorType = useCallback(async (nextCreatorType: CreatorType) => {
     if (!user) throw new Error('You must be signed in to save this preference.');

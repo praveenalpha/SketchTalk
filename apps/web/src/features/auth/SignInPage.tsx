@@ -1,5 +1,5 @@
 import { Brand } from '../../components/Brand';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from './AuthProvider';
 import './auth.css';
 
@@ -21,7 +21,9 @@ function SignInIllustration() {
 }
 
 export function SignInPage() {
-  const { user, isLoading, isSigningIn, isConfigured, signInError, profileError, signInWithGoogle, retryProfile, clearSignInError } = useAuth();
+  const { user, isLoading, isSigningIn, isConfigured, signInError, profileError, signInWithGoogle, retryProfile, signOut, clearSignInError } = useAuth();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const greetingName = user?.displayName?.split(' ')[0] ?? 'there';
 
   useEffect(() => {
@@ -34,6 +36,18 @@ export function SignInPage() {
   useEffect(() => {
     if (user && !isLoading && !profileError) window.location.replace('/dashboard');
   }, [user, isLoading, profileError]);
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    setSignOutError(false);
+    try {
+      await signOut();
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
 
   return (
     <main className="signin-page">
@@ -64,14 +78,20 @@ export function SignInPage() {
                   <i aria-hidden="true">✓</i>
                 </div>
                 {profileError ? (
-                  <div className="signin-error" role="alert">
-                    <p>{profileError}</p>
-                    <button className="signin-retry-profile" type="button" onClick={() => void retryProfile()} disabled={isLoading}>
-                      {isLoading ? 'Saving profile…' : 'Retry profile setup'}
-                    </button>
+                  <div>
+                    <p className="signin-error" role="alert">{profileError}</p>
+                    <div className="signin-profile-actions">
+                      <button className="signin-retry-profile" type="button" onClick={() => void retryProfile()} disabled={isSigningOut}>
+                        Retry profile setup
+                      </button>
+                      <button className="signin-retry-profile" type="button" onClick={() => void handleSignOut()} disabled={isSigningOut}>
+                        {isSigningOut ? 'Signing out…' : 'Sign out'}
+                      </button>
+                    </div>
+                    {signOutError && <p className="signin-error" role="alert">We could not sign you out. Please try again.</p>}
                   </div>
                 ) : (
-                  <p className="signin-profile-note" role="status">Saving your SketchTalk profile…</p>
+                  <p className="signin-profile-note" role="status">{isLoading ? 'Preparing your SketchTalk profile…' : 'Opening your studio…'}</p>
                 )}
               </div>
             ) : (
