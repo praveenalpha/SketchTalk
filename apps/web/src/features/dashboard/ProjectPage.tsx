@@ -82,7 +82,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [generation, setGeneration] = useState<GenerationResource | null>(null);
   const [isStartingGeneration, setIsStartingGeneration] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
-  const [generationPollDelay, setGenerationPollDelay] = useState(2000);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [captionsUrl, setCaptionsUrl] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -92,6 +91,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [isSavingFeedback, setIsSavingFeedback] = useState(false);
+  const activeGenerationId = generation?.status === 'queued' || generation?.status === 'running' ? generation.id : null;
   const queuedAt = generation?.status === 'queued' ? Date.parse(generation.createdAt) : Number.NaN;
   const queuedForSeconds = Number.isFinite(queuedAt) ? Math.max(0, Math.floor((Date.now() - queuedAt) / 1000)) : 0;
 
@@ -135,10 +135,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const restoreGeneration = useCallback(async (loadedProject: ProjectResource, signal?: AbortSignal) => {
     setGeneration(null);
     setGenerationError(null);
-    setGenerationPollDelay(2000);
     if (!user || !loadedProject.currentGenerationId) return;
     try {
-      const savedGeneration = await getGeneration(await user.getIdToken(), projectId, loadedProject.currentGenerationId);
+      const savedGeneration = await getGeneration(await user.getIdToken(), projectId, loadedProject.currentGenerationId, signal);
       if (!signal?.aborted) setGeneration(savedGeneration);
     } catch (cause: unknown) {
       if (!signal?.aborted) setGenerationError(cause instanceof ProjectsApiError ? cause.message : 'The saved generation status could not be loaded.');
@@ -308,7 +307,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     if (!user || !project || !plan || plan.status !== 'approved' || project.approvedPlanId !== plan.id || isStartingGeneration) return;
     setIsStartingGeneration(true);
     setGenerationError(null);
-    setGenerationPollDelay(2000);
     try {
       const result = await createGeneration(
         await user.getIdToken(), projectId,
@@ -376,29 +374,41 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   };
 
   useEffect(() => {
-    if (!user || !generation || (generation.status !== 'queued' && generation.status !== 'running')) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const latest = await getGeneration(await user.getIdToken(), projectId, generation.id);
-          if (cancelled) return;
-          setGeneration(latest);
-          setGenerationPollDelay((delay) => Math.min(10_000, Math.ceil(delay * 1.5)));
-          if (latest.status === 'ready' || latest.status === 'failed' || latest.status === 'artifact_deleted') {
-            const updatedProject = await load();
-            if (!cancelled) setProject(updatedProject);
-          }
-        } catch (cause: unknown) {
-          if (!cancelled) {
-            setGenerationError(cause instanceof ProjectsApiError ? cause.message : 'Generation progress could not be refreshed.');
-            setGenerationPollDelay((delay) => Math.min(10_000, Math.ceil(delay * 1.5)));
-          }
+    if (!user || !activeGenerationId) return;
+    const controller = new AbortController();
+    let delayMs = 2_000;
+
+    const poll = async () => {
+      try {
+        const token = await user.getIdToken();
+        if (controller.signal.aborted) return;
+        const latest = await getGeneration(token, projectId, activeGenerationId, controller.signal);
+        if (controller.signal.aborted) return;
+        setGeneration((current) => current?.id === activeGenerationId ? latest : current);
+        setGenerationError(null);
+        if (latest.status === 'ready' || latest.status === 'failed') {
+          const workflowStage = latest.status;
+          setProject((current) => current?.currentGenerationId === activeGenerationId && current.workflowStage === 'generating'
+            ? { ...current, workflowStage }
+            : current);
         }
-      })();
-    }, generationPollDelay);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [generation?.id, generation?.status, generationPollDelay, load, projectId, user]);
+        if (latest.status !== 'queued' && latest.status !== 'running') return;
+      } catch (cause: unknown) {
+        if (controller.signal.aborted) return;
+        setGenerationError(cause instanceof ProjectsApiError ? cause.message : 'Generation progress could not be refreshed.');
+      }
+
+      // Schedule the next check even when the delay and generation status have not changed.
+      delayMs = Math.min(10_000, Math.ceil(delayMs * 1.5));
+      timer = window.setTimeout(poll, delayMs);
+    };
+
+    let timer = window.setTimeout(poll, delayMs);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [activeGenerationId, projectId, user]);
 
   useEffect(() => {
     setVideoUrl(null);

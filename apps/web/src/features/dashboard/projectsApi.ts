@@ -387,10 +387,14 @@ export async function createGeneration(
   catch (error) { if (error instanceof ProjectsApiError) throw error; throw new ProjectsApiError('The generation service returned an unreadable response.'); }
 }
 
-export async function getGeneration(idToken: string, projectId: string, generationId: string): Promise<GenerationResource> {
+export async function getGeneration(idToken: string, projectId: string, generationId: string, signal?: AbortSignal): Promise<GenerationResource> {
+  const deadline = AbortSignal.timeout(15_000);
   const response = await requestProjectApi<unknown>(
     idToken,
     `/projects/${encodeURIComponent(projectId)}/generations/${encodeURIComponent(generationId)}`,
+    'GET',
+    undefined,
+    signal ? AbortSignal.any([signal, deadline]) : deadline,
   );
   return parseGenerationEnvelope(response, false).generation;
 }
