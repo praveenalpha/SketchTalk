@@ -117,7 +117,7 @@ function parseArtifact(input) {
 export function parseGenerationResource(input) {
   onlyKeys(input, new Set([
     'id', 'planId', 'planHash', 'status', 'stage', 'progressPercent', 'attemptCount',
-    'retryable', 'demoMode', 'artifact', 'error', 'createdAt', 'updatedAt', 'completedAt',
+    'retryable', 'demoMode', 'localNarration', 'artifact', 'error', 'createdAt', 'updatedAt', 'completedAt',
   ]), 'Generation resource');
 
   if (typeof input.id !== 'string' || !/^gen_[A-Za-z0-9_-]{16}$/u.test(input.id)) throw new GenerationSchemaError('Generation id is invalid.');
@@ -129,6 +129,9 @@ export function parseGenerationResource(input) {
   if (!Number.isSafeInteger(input.attemptCount) || input.attemptCount < 0 || input.attemptCount > generationLimits.maxAttempts) throw new GenerationSchemaError('Generation attemptCount is invalid.');
   if (typeof input.retryable !== 'boolean') throw new GenerationSchemaError('Generation retryable must be boolean.');
   if (typeof input.demoMode !== 'boolean') throw new GenerationSchemaError('Generation demoMode must be boolean.');
+  if (input.localNarration !== undefined && (input.localNarration !== 'macos' || !input.demoMode)) {
+    throw new GenerationSchemaError('Local narration is unsupported.');
+  }
 
   const createdAt = timestamp(input.createdAt, 'createdAt');
   const updatedAt = timestamp(input.updatedAt, 'updatedAt');
@@ -179,6 +182,7 @@ export function parseGenerationResource(input) {
     attemptCount: input.attemptCount,
     retryable: input.retryable,
     demoMode: input.demoMode,
+    ...(input.localNarration === 'macos' ? { localNarration: input.localNarration } : {}),
     artifact,
     error,
     createdAt,

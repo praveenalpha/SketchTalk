@@ -117,6 +117,7 @@ function resource(id: string, data: Record<string, unknown>): GenerationResource
       attemptCount: data.attemptCount,
       retryable: data.retryable,
       demoMode: data.demoMode,
+      ...(data.demoMode === true && data.ttsProvider === 'macos' ? { localNarration: 'macos' } : {}),
       artifact,
       error,
       createdAt,

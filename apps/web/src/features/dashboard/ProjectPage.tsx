@@ -878,7 +878,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                       <button type="button" className="project-edit-button" disabled={isDeletingArtifact} onClick={() => void deleteGenerationVideo()}>{isDeletingArtifact ? 'Removing…' : 'Delete video file'}</button>
                     </div>
                   </div>}
-                  {generation.demoMode && <p className="project-generation-demo-note">Local demo output: visuals and captions are rendered with a silent placeholder audio track. No TTS provider was called.</p>}
+                  {generation.demoMode && generation.attemptCount > 0 && <p className="project-generation-demo-note">
+                    {generation.localNarration === 'macos' ? 'Voiceover uses a built-in macOS voice.' : 'This local demo uses a silent audio track.'}
+                  </p>}
                   {generation.artifact && <p>{generation.artifact.durationSeconds.toFixed(1)} seconds · {generation.artifact.width} × {generation.artifact.height} · {Math.ceil(generation.artifact.byteSize / 1_000_000)} MB · captions included</p>}
                   {generation.status === 'ready' && <form className="project-generation-feedback" onSubmit={(event) => void saveGenerationFeedback(event)}>
                     <h3>How did your video turn out?</h3>

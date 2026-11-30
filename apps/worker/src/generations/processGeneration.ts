@@ -15,6 +15,7 @@ import ffprobeInstaller from '@ffprobe-installer/ffprobe';
 import { GoogleAuth } from 'google-auth-library';
 import { GoogleCloudTtsProvider } from '../narration/GoogleCloudTtsProvider.js';
 import { ElevenLabsTtsProvider } from '../narration/ElevenLabsTtsProvider.js';
+import { MacOsTtsProvider, macOsNarrationVoice } from '../narration/MacOsTtsProvider.js';
 import { TtsProviderError, type TtsProvider } from '../narration/TtsProvider.js';
 import { createCaptionCues, toWebVtt } from './captions.js';
 import { getPrivateArtifactStorage } from './artifactStorage.js';
@@ -76,8 +77,17 @@ async function probeMedia(filePath: string): Promise<{ durationSeconds: number; 
   });
 }
 
-function getConfiguredTts(outputMode: unknown): { provider: TtsProvider; voiceId: string; modelId: string } | null {
-  if (outputMode !== 'provider') return null;
+function canUseMacOsNarration(): boolean {
+  return process.platform === 'darwin' && process.env.NODE_ENV !== 'production'
+    && process.env.GENERATION_MODE === 'local-fake' && Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+}
+
+function getConfiguredTts(generation: FirebaseFirestore.DocumentData): { provider: TtsProvider; voiceId: string; modelId: string } | null {
+  if (generation.demoMode) {
+    if (generation.ttsProvider !== 'macos') return null;
+    if (!canUseMacOsNarration()) throw new Error('macos_narration_requires_local_mac_worker');
+    return { provider: new MacOsTtsProvider(), voiceId: generation.ttsModelOrVoiceId, modelId: 'macos-say' };
+  }
   if (process.env.GENERATION_MODE !== 'provider') throw new Error('worker_generation_mode_mismatch');
   if (process.env.GENERATION_PAID_SERVICES_CONFIRMED !== 'true') throw new Error('paid_services_not_confirmed');
   const selectedProvider = process.env.GENERATION_TTS_PROVIDER;
@@ -195,7 +205,8 @@ function writeGenerationUsageEvents(
   const characterCount = Number.isSafeInteger(usageSummary.narrationCharacterCount) ? usageSummary.narrationCharacterCount as number : 0;
   const rate = Number.isSafeInteger(generationData.ttsRateMicrosPerThousandCharacters) ? generationData.ttsRateMicrosPerThousandCharacters as number : 0;
   const reservation = Number.isSafeInteger(generationData.reservedCostMicrosUsd) ? generationData.reservedCostMicrosUsd as number : 0;
-  const estimatedTtsMicros = outcome === 'failed' && provider !== 'local-fake'
+  const localNarration = generationData.demoMode === true || provider === 'local-fake';
+  const estimatedTtsMicros = outcome === 'failed' && !localNarration
     ? reservation
     : estimateTtsCostMicros(characterCount, rate);
   const ttsEventRef = projectRef.collection('usageEvents').doc(`${generationId}_tts`);
@@ -208,7 +219,7 @@ function writeGenerationUsageEvents(
     units: { characters: characterCount, audioSeconds: Number(usageSummary.narrationDurationSeconds) || 0 },
     estimatedCostUsd: microsToUsd(estimatedTtsMicros),
     actualCostUsd: null,
-    billingRisk: provider === 'local-fake' ? 'none' : outcome === 'failed' ? 'possible' : 'estimated',
+    billingRisk: localNarration ? 'none' : outcome === 'failed' ? 'possible' : 'estimated',
     outcome,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -406,13 +417,19 @@ async function claimTask(task: GenerationTask): Promise<Claim | null> {
       return { claim: null, stale: true };
     }
     const attemptCount = (Number.isSafeInteger(generation.attemptCount) ? generation.attemptCount as number : 0) + 1;
+    // Pin the source and voice at the first claim so retries can reuse the same audio.
+    const narration = generation.demoMode === true && attemptCount === 1
+      && canUseMacOsNarration() && process.env.GENERATION_LOCAL_NARRATION === 'macos'
+      ? { ttsProvider: 'macos', ttsModelOrVoiceId: macOsNarrationVoice(generation.voiceId ?? project.voiceId) }
+      : {};
     transaction.update(generationRef, {
       status: 'running', stage: 'narrating', progressPercent: 5, attemptCount,
+      ...narration,
       retryable: false, error: null, completedAt: null,
       workerLeaseId: leaseId, leaseUntil: Timestamp.fromMillis(Date.now() + leaseDurationMs),
       workerStartedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     });
-    return { claim: { ownerUid, generationData: { ...generation, attemptCount }, planScenes: parsed.scenes, leaseId, targetDuration: project.targetDurationSeconds, voiceId: typeof project.voiceId === 'string' ? project.voiceId : '' }, stale: false };
+    return { claim: { ownerUid, generationData: { ...generation, ...narration, attemptCount }, planScenes: parsed.scenes, leaseId, targetDuration: project.targetDurationSeconds, voiceId: typeof project.voiceId === 'string' ? project.voiceId : '' }, stale: false };
   });
   if (result.stale) {
     await firestore.collection('generationQueue').doc(task.generationId).set({ dispatchState: 'completed', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -559,7 +576,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
   let stage: string = 'narrating';
   let usageSummary: Record<string, number> = { narrationCharacterCount: 0, narrationDurationSeconds: 0, renderDurationMs: 0 };
   try {
-    const configuredTts = getConfiguredTts(claim.generationData.demoMode ? 'local_demo' : 'provider');
+    const configuredTts = getConfiguredTts(claim.generationData);
     const audioResults: Array<{ path: string; durationSeconds: number; characterCount: number }> = [];
     for (let index = 0; index < claim.planScenes.length; index += 1) {
       const scene = claim.planScenes[index]!;
@@ -672,7 +689,11 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
 
 export async function runLocalGenerationWorker(): Promise<void> {
   if (process.env.NODE_ENV === 'production') throw new Error('The local fake worker cannot run in production.');
-  console.info(JSON.stringify({ event: 'local_generation_worker_started', severity: 'INFO', mode: 'local-fake' }));
+  const narration = process.env.GENERATION_LOCAL_NARRATION ?? 'silent';
+  if (narration !== 'silent' && (narration !== 'macos' || !canUseMacOsNarration())) {
+    throw new Error('Local narration requires GENERATION_LOCAL_NARRATION=macos on a Mac worker using the Firestore emulator.');
+  }
+  console.info(JSON.stringify({ event: 'local_generation_worker_started', severity: 'INFO', mode: 'local-fake', narration }));
   let stopping = false;
   process.once('SIGINT', () => { stopping = true; });
   process.once('SIGTERM', () => { stopping = true; });

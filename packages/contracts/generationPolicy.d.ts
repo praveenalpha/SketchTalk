@@ -44,6 +44,7 @@ export interface GenerationResource {
   attemptCount: number;
   retryable: boolean;
   demoMode: boolean;
+  localNarration?: 'macos';
   artifact: GenerationArtifactResource | null;
   error: GenerationErrorResource | null;
   createdAt: string;
