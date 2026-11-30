@@ -1,4 +1,5 @@
 import { parseScene, sceneSchemaVersion, sceneVisualLimits } from './scenePolicy.js';
+import { artworkBeats } from './artworkPolicy.js';
 
 const planStatuses = Object.freeze(['draft', 'approved', 'superseded']);
 
@@ -39,6 +40,14 @@ function parseContent(input, targetDurationSeconds) {
   const ids = new Set(scenes.map((scene) => scene.sceneId));
   if (ids.size !== scenes.length) throw new PlanSchemaError('sceneId values must be unique.');
   if (scenes.some((scene, index) => scene.order !== index + 1)) throw new PlanSchemaError('Scene order values must be contiguous and start at 1.');
+  const artwork = scenes.filter(({ visual }) => visual.type === 'artwork_scene');
+  if (artwork.length) {
+    const first = artwork[0].visual;
+    if (scenes.length !== artworkBeats.length || scenes.some(({ visual }, index) => visual.type !== 'artwork_scene'
+      || visual.artworkSetId !== first.artworkSetId || visual.artworkHash !== first.artworkHash || visual.beat !== artworkBeats[index])) {
+      throw new PlanSchemaError('Artwork scenes must use one set and follow the order notice, reach, lift, react.');
+    }
+  }
   const totalDuration = scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0);
   const tolerance = Math.max(3, Math.round(targetDurationSeconds * 0.15));
   if (Math.abs(totalDuration - targetDurationSeconds) > tolerance) {

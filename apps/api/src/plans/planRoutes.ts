@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { isNarrationTimingMismatch, parsePlanDraft, parsePlanResource } from '@sketchtalk/contracts/planPolicy';
-import { sceneSchemaVersion } from '@sketchtalk/contracts/scenePolicy';
+import { sceneSchemaVersion, type PlanScene } from '@sketchtalk/contracts/scenePolicy';
 import type { ParsedPlanDraft, PlanResource } from '@sketchtalk/contracts/planPolicy';
 import { requireAuthenticatedUser } from '../auth/authorization.js';
 import { ApiError } from '../errors.js';
@@ -10,6 +10,10 @@ import { getFirebaseAdminFirestore } from '../firebase/firestore.js';
 import { getPlanGenerator } from './planGeneratorProvider.js';
 import type { PlanGenerationResult, PlanGenerator } from './PlanGenerator.js';
 import { computePlanContentHash } from './planHash.js';
+import { generateArtworkPlan, getArtworkMode, UnsupportedArtworkBrief } from '../artwork/provider.js';
+import { saveArtwork, removeArtwork } from '../artwork/storage.js';
+import { parseArtworkManifest } from '@sketchtalk/contracts/artworkPolicy';
+import { artworkDigest } from '../artwork/imageFiles.js';
 import { recordProductEvent } from '../analytics/productEvents.js';
 
 const projectIdPattern = /^prj_[A-Za-z0-9_-]{16}$/u;
@@ -48,15 +52,17 @@ function toResource(planId: string, data: Record<string, unknown>): PlanResource
   }
 }
 
-function parseCreateBody(input: unknown): { briefVersionId?: string; reviewId?: string; force: boolean } {
-  if (input === undefined) return { force: false };
-  if (!isRecord(input) || Object.keys(input).some((key) => !['briefVersionId', 'reviewId', 'force'].includes(key))) {
-    throw validation('Only briefVersionId, reviewId, and force are allowed.');
+function parseCreateBody(input: unknown): { briefVersionId?: string; reviewId?: string; force: boolean; artwork: boolean } {
+  if (input === undefined) return { force: false, artwork: false };
+  if (!isRecord(input) || Object.keys(input).some((key) => !['briefVersionId', 'reviewId', 'force', 'artwork'].includes(key))) {
+    throw validation('Only briefVersionId, reviewId, force, and artwork are allowed.');
   }
   if (input.briefVersionId !== undefined && (typeof input.briefVersionId !== 'string' || !briefVersionIdPattern.test(input.briefVersionId))) throw validation('briefVersionId is invalid.');
   if (input.reviewId !== undefined && (typeof input.reviewId !== 'string' || !reviewIdPattern.test(input.reviewId))) throw validation('reviewId is invalid.');
   if (input.force !== undefined && typeof input.force !== 'boolean') throw validation('force must be true or false.');
+  if (input.artwork !== undefined && typeof input.artwork !== 'boolean') throw validation('artwork must be true or false.');
   return {
+    artwork: input.artwork === true,
     ...(typeof input.briefVersionId === 'string' ? { briefVersionId: input.briefVersionId } : {}),
     ...(typeof input.reviewId === 'string' ? { reviewId: input.reviewId } : {}),
     force: input.force === true,
@@ -68,13 +74,17 @@ async function reserveLivePlan(
   versionId: string,
   uid: string,
   force: boolean,
+  artworkMode: 'fixture' | 'gemini' | null,
 ): Promise<{ requestRef: FirebaseFirestore.DocumentReference; usageRef: FirebaseFirestore.DocumentReference; requestId: string; cachedPlanId: string | null }> {
   const db = getFirebaseAdminFirestore();
-  const requestRef = projectRef.collection('planRequests').doc(versionId);
-  const usageRef = db.collection('users').doc(uid).collection('planDailyUsage').doc(new Date().toISOString().slice(0, 10));
+  const day = new Date().toISOString().slice(0, 10);
+  const requestRef = projectRef.collection('planRequests').doc(artworkMode ? `${versionId}_artwork` : versionId);
+  const usageRef = db.collection('users').doc(uid).collection(artworkMode ? 'artworkDailyUsage' : 'planDailyUsage').doc(day);
+  const globalArtworkRef = artworkMode === 'gemini' ? db.collection('artworkDailyUsage').doc(day) : null;
   const requestId = randomBytes(12).toString('base64url');
   const cachedPlanId = await db.runTransaction(async (transaction): Promise<string | null> => {
     const [requestSnapshot, usageSnapshot] = await Promise.all([transaction.get(requestRef), transaction.get(usageRef)]);
+    const global = globalArtworkRef ? await transaction.get(globalArtworkRef) : null;
     const current = requestSnapshot.data();
     const leaseActive = current?.status === 'running' && current.leaseUntil instanceof Timestamp && current.leaseUntil.toMillis() > Date.now();
     if (leaseActive) {
@@ -88,11 +98,15 @@ async function reserveLivePlan(
     const inFlight = Math.max(0, storedInFlight - (previousExpiredReservation ? 1 : 0));
     const attempts = typeof usage?.attempts === 'number' && Number.isSafeInteger(usage.attempts) && usage.attempts >= 0 ? usage.attempts : 0;
     if (successes + inFlight >= 5) throw new ApiError(429, 'plan_daily_limit', 'Daily plan limit reached', 'You have reached today’s live plan generation limit. Try again tomorrow.');
+    if (globalArtworkRef && (attempts >= 1 || (Number(global?.get('attempts')) || 0) >= 6)) {
+      throw new ApiError(429, 'artwork_daily_limit', 'Daily artwork limit reached', 'Generated artwork has reached its daily request limit. Try again tomorrow.');
+    }
+    if (globalArtworkRef) transaction.set(globalArtworkRef, { attempts: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     if (attempts >= 20) throw new ApiError(429, 'plan_daily_attempt_limit', 'Daily attempt limit reached', 'Live plan generation is temporarily limited after repeated attempts. Try again tomorrow.');
     transaction.set(usageRef, { successes, inFlight: inFlight + 1, attempts: attempts + 1, updatedAt: FieldValue.serverTimestamp() });
     transaction.set(requestRef, {
       status: 'running', requestId, briefVersionId: versionId,
-      leaseUntil: Timestamp.fromMillis(Date.now() + 60_000),
+      leaseUntil: Timestamp.fromMillis(Date.now() + (artworkMode ? 240_000 : 60_000)),
       startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     });
     return null;
@@ -116,12 +130,20 @@ async function releaseLivePlan(
   });
 }
 
+function artworkIdentity(scenes: readonly PlanScene[]): string {
+  return JSON.stringify(scenes.flatMap(({ sceneId, visual }) => visual.type === 'artwork_scene'
+    ? [[sceneId, visual.artworkSetId, visual.artworkHash, visual.beat]] : []));
+}
+
 export function registerPlanRoutes(app: FastifyInstance): void {
   app.post<{ Params: { projectId: string } }>('/v1/projects/:projectId/plans', async (request, reply) => {
     const user = requireAuthenticatedUser(request);
     const projectId = request.params.projectId;
     if (!projectIdPattern.test(projectId)) throw notFound();
     const body = parseCreateBody(request.body);
+    const artworkMode = body.artwork ? getArtworkMode() : null;
+    if (body.artwork && !artworkMode) throw new ApiError(503, 'artwork_unavailable', 'Artwork unavailable', 'Generated artwork is not enabled on this server.');
+    const setId = artworkMode ? `art_${randomBytes(12).toString('base64url')}` : null;
     const db = getFirebaseAdminFirestore();
     const projectRef = db.collection('users').doc(user.uid).collection('projects').doc(projectId);
     let projectData: FirebaseFirestore.DocumentData;
@@ -141,6 +163,7 @@ export function registerPlanRoutes(app: FastifyInstance): void {
       if (typeof briefVersionId !== 'string' || !briefVersionIdPattern.test(briefVersionId)) throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The current brief could not be read.');
       if (projectData.targetDurationSeconds !== 30 && projectData.targetDurationSeconds !== 60 && projectData.targetDurationSeconds !== 90) throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The project settings could not be read.');
       duration = projectData.targetDurationSeconds;
+      if (artworkMode && duration !== 30) throw validation('Generated artwork is available for 30-second projects.');
       const briefSnapshot = await projectRef.collection('briefVersions').doc(briefVersionId).get();
       if (!briefSnapshot.exists || briefSnapshot.get('revision') !== projectData.currentBriefRevision) throw new ApiError(500, 'internal_error', 'Internal Server Error', 'The current brief could not be read.');
       description = briefSnapshot.get('description');
@@ -156,7 +179,9 @@ export function registerPlanRoutes(app: FastifyInstance): void {
         const cachedSnapshot = await projectRef.collection('plans').doc(expectedLatestPlanId).get();
         if (cachedSnapshot.exists && cachedSnapshot.get('briefVersionId') === briefVersionId) {
           const cachedPlan = toResource(cachedSnapshot.id, cachedSnapshot.data()!);
-          return reply.code(200).send({ plan: cachedPlan, cached: true, isCurrent: true });
+          if (cachedPlan.scenes.some(({ visual }) => visual.type === 'artwork_scene') === body.artwork) {
+            return reply.code(200).send({ plan: cachedPlan, cached: true, isCurrent: true });
+          }
         }
       }
     } catch (error) {
@@ -165,12 +190,12 @@ export function registerPlanRoutes(app: FastifyInstance): void {
       throw unavailable();
     }
 
-    let generator: PlanGenerator;
-    try { generator = getPlanGenerator(); } catch {
+    let generator: PlanGenerator | null = null;
+    try { if (!artworkMode) generator = getPlanGenerator(); } catch {
       throw new ApiError(503, 'plan_provider_unavailable', 'Plan generation unavailable', 'The plan generation service is not configured.');
     }
-    const reservation = generator.provider === 'google-gemini'
-      ? await reserveLivePlan(projectRef, briefVersionId, user.uid, body.force).catch((error: unknown) => {
+    const reservation = artworkMode || generator?.provider === 'google-gemini'
+      ? await reserveLivePlan(projectRef, briefVersionId, user.uid, body.force || Boolean(expectedLatestPlanId), artworkMode).catch((error: unknown) => {
         if (error instanceof ApiError) throw error;
         request.log.error({ code: 'plan_quota_reservation_failed' }, 'Plan usage could not be reserved');
         throw unavailable();
@@ -190,17 +215,31 @@ export function registerPlanRoutes(app: FastifyInstance): void {
       }
     }
     let generated: PlanGenerationResult;
+    let artwork: Awaited<ReturnType<typeof generateArtworkPlan>> | undefined;
+    const provider = artworkMode ? artworkMode === 'gemini' ? 'google-gemini-artwork' : 'fixture-artwork' : generator!.provider;
     try {
-      generated = await generator.generate({ description, targetDurationSeconds: duration, ...(reviewContext ? { reviewContext } : {}) });
-    } catch {
+      if (artworkMode && setId) {
+        artwork = await generateArtworkPlan(artworkMode, description, setId, reviewContext);
+        generated = { output: artwork.output, usage: { inputTokens: null, outputTokens: null } };
+      } else {
+        generated = await generator!.generate({ description, targetDurationSeconds: duration, ...(reviewContext ? { reviewContext } : {}) });
+      }
+    } catch (error) {
       if (reservation) await releaseLivePlan(reservation).catch(() => undefined);
-      request.log.error({ code: 'plan_provider_failed', provider: generator.provider, modelId: generator.modelId }, 'Plan generation failed');
+      if (error instanceof UnsupportedArtworkBrief) {
+        throw new ApiError(422, 'artwork_brief_unsupported', 'Artwork needs a focused brief',
+          artworkMode === 'fixture' ? 'Local artwork testing uses the Mina and the Lantern brief.' : 'Use one scene with a character who notices, reaches for, and lifts one handheld object.');
+      }
+      request.log.error({ code: 'plan_provider_failed', provider }, 'Plan generation failed');
+      if (artworkMode) throw new ApiError(502, 'artwork_output_invalid', 'Artwork could not be prepared', 'The artwork did not produce usable pose and grip layers. Your saved plan is still available.');
       throw new ApiError(503, 'plan_provider_unavailable', 'Plan generation unavailable', 'We could not create a plan right now. Please try again.');
     }
+    const modelId = artwork?.modelId ?? generator!.modelId;
+    const promptVersion = artwork ? 'artwork-plan-v1' : generator!.promptVersion;
     let parsed: ParsedPlanDraft;
     try { parsed = parsePlanDraft(generated.output, duration); } catch {
       if (reservation) await releaseLivePlan(reservation).catch(() => undefined);
-      request.log.error({ code: 'plan_output_invalid', provider: generator.provider, modelId: generator.modelId }, 'Plan provider output failed schema validation');
+      request.log.error({ code: 'plan_output_invalid', provider, modelId }, 'Plan provider output failed schema validation');
       throw new ApiError(502, 'plan_output_invalid', 'Plan could not be created', 'The generated plan did not meet the required format. Please try again.');
     }
 
@@ -211,7 +250,9 @@ export function registerPlanRoutes(app: FastifyInstance): void {
       ? (generated.usage.inputTokens * 0.3 + generated.usage.outputTokens * 2.5) / 1_000_000
       : 0;
     let isCurrent = false;
+    let saved = false;
     try {
+      if (artwork && setId) await saveArtwork(user.uid, projectId, setId, artwork.files);
       await db.runTransaction(async (transaction) => {
         const freshProject = await transaction.get(projectRef);
         const requestSnapshot = reservation ? await transaction.get(reservation.requestRef) : null;
@@ -247,13 +288,16 @@ export function registerPlanRoutes(app: FastifyInstance): void {
           scenes: parsed.scenes,
           sceneSchemaVersion,
           contentHash,
-          modelProvider: generator.provider,
-          modelId: generator.modelId,
-          promptVersion: generator.promptVersion,
+          modelProvider: provider,
+          modelId,
+          promptVersion,
           approvedAt: null,
           approvedBy: null,
           createdAt: FieldValue.serverTimestamp(),
           createdBy: user.uid,
+        });
+        if (artwork && setId) transaction.create(projectRef.collection('artworkSets').doc(setId), {
+          briefVersionId, artworkHash: artwork.artworkHash, manifest: artwork.manifest, createdAt: FieldValue.serverTimestamp(),
         });
         transaction.set(counterRef, { briefVersionId, lastVersion: version, updatedAt: FieldValue.serverTimestamp() });
         if (isCurrent) {
@@ -276,14 +320,15 @@ export function registerPlanRoutes(app: FastifyInstance): void {
           });
           if (usageRef) transaction.create(usageRef, {
             generationId: null,
-            operation: 'plan_generation',
-            provider: generator.provider,
-            modelOrVoiceId: generator.modelId,
+            operation: artwork ? 'artwork_generation' : 'plan_generation',
+            provider,
+            modelOrVoiceId: modelId,
             inputTokens: generated.usage.inputTokens,
             outputTokens: generated.usage.outputTokens,
             characters: null,
             computeMillis: null,
-            estimatedCostUsd,
+            estimatedCostUsd: artworkMode === 'gemini' ? null : estimatedCostUsd,
+            ...(artworkMode ? { imageRequests: artworkMode === 'gemini' ? 3 : 0 } : {}),
             actualCostUsd: null,
             currency: 'USD',
             status: 'succeeded',
@@ -291,11 +336,17 @@ export function registerPlanRoutes(app: FastifyInstance): void {
           });
         }
       });
+      saved = true;
       const snapshot = await planRef.get();
       const resource = toResource(planId, snapshot.data()!);
       return reply.code(201).send({ plan: resource, cached: false, isCurrent });
     } catch (error) {
       if (reservation) await releaseLivePlan(reservation).catch(() => undefined);
+      if (artwork && setId && !saved) {
+        // A lost transaction response may hide a successful commit. Check before removing private art.
+        const persisted = await planRef.get().catch(() => null);
+        if (persisted && !persisted.exists) await removeArtwork(user.uid, projectId, setId).catch(() => undefined);
+      }
       if (error instanceof ApiError) throw error;
       request.log.error({ code: 'plan_save_failed' }, 'Generated plan could not be saved');
       throw unavailable();
@@ -344,6 +395,7 @@ export function registerPlanRoutes(app: FastifyInstance): void {
         let parsed: ParsedPlanDraft;
         try { parsed = parsePlanDraft({ scriptText: body.scriptText, scenes: body.scenes }, project.targetDurationSeconds); }
         catch (error) { throw validation(error instanceof Error ? error.message : 'The plan is invalid.'); }
+        if (artworkIdentity(parsed.scenes) !== artworkIdentity(old.scenes as PlanScene[])) throw validation('Artwork references can only be set by creating an artwork draft.');
         const storedVersion = typeof counterSnapshot.get('lastVersion') === 'number' && Number.isSafeInteger(counterSnapshot.get('lastVersion'))
           ? counterSnapshot.get('lastVersion') as number : 0;
         const version = Math.max(old.version, storedVersion) + 1;
@@ -400,6 +452,16 @@ export function registerPlanRoutes(app: FastifyInstance): void {
           validatedDraft = parsePlanDraft({ scriptText: plan.scriptText, scenes: plan.scenes }, project.targetDurationSeconds);
         } catch {
           throw new ApiError(409, 'plan_hash_mismatch', 'Plan changed', 'The saved plan no longer matches its integrity hash. Create or save a new plan version.');
+        }
+        const firstVisual = validatedDraft.scenes[0]?.visual;
+        if (firstVisual?.type === 'artwork_scene') {
+          const artwork = await transaction.get(projectRef.collection('artworkSets').doc(firstVisual.artworkSetId));
+          try {
+            if (artwork.get('briefVersionId') !== plan.briefVersionId || artwork.get('artworkHash') !== firstVisual.artworkHash
+              || artworkDigest(JSON.stringify(parseArtworkManifest(artwork.get('manifest')))) !== firstVisual.artworkHash) throw new Error();
+          } catch {
+            throw new ApiError(409, 'artwork_changed', 'Artwork unavailable', 'Create a new artwork draft before approving the plan.');
+          }
         }
         const recomputedHash = computePlanContentHash(plan.briefVersionId, project.visualStyleId, validatedDraft.scriptText, validatedDraft.scenes);
         if (plan.contentHash !== recomputedHash || body.contentHash !== recomputedHash) throw new ApiError(409, 'plan_hash_mismatch', 'Plan changed', 'This plan changed. Reload it before approving.');

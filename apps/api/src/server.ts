@@ -12,6 +12,7 @@ import { registerRenameProjectRoute } from './projects/renameProject.js';
 import { registerUpdateBriefRoute } from './projects/updateBrief.js';
 import { registerIdeaChatRoute } from './projects/ideaChat.js';
 import { registerReviewRoutes } from './reviews/reviewRoutes.js';
+import { registerArtworkRoutes } from './artwork/routes.js';
 import { registerPlanRoutes } from './plans/planRoutes.js';
 import { registerGenerationRoutes } from './generations/generationRoutes.js';
 import { registerArtifactMediaRoutes } from './generations/artifactMedia.js';
@@ -137,6 +138,7 @@ export function buildServer(): FastifyInstance {
   registerIdeaChatRoute(app);
   registerReviewRoutes(app);
   registerPlanRoutes(app);
+  registerArtworkRoutes(app);
   registerGenerationRoutes(app);
   registerArtifactMediaRoutes(app);
   registerAccountDeletionRoutes(app);

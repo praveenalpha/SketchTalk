@@ -73,3 +73,5 @@ npm run voice-evaluation --workspace @sketchtalk/worker -- --provider google --v
 ```
 
 The example `.env.worker.local` file is ignored by Git. For a local Google audition, create a short-lived token with `gcloud auth print-access-token` after authenticating to a project with Text-to-Speech enabled and billing configured, then place it in the local file. This token is for the one-shot audition CLI only; production generation uses refreshable Application Default Credentials. Do not paste credentials into chat or commit them. Starting with `--samples story` limits the first audition to one request.
+
+Artwork drafts require OpenToonz. The worker checks the approved manifest and PNG checksums before narration, imports independent setting, shadow, prop, and character columns, and encodes them alongside the usual audio and captions. The worker reuses one set across all four beats and keeps the prop fixed until the lift. Generated images remain private under the project's artwork prefix. The API setup and local sample are in the [API guide](../api/README.md#generated-artwork-drafts).

@@ -1,3 +1,5 @@
+import { artworkBeats, artworkChecksumPattern, artworkSetIdPattern } from './artworkPolicy.js';
+
 export const sceneSchemaVersion = 1;
 
 export const sceneVisualTypes = Object.freeze([
@@ -6,6 +8,7 @@ export const sceneVisualTypes = Object.freeze([
   'process_flow',
   'array_search',
   'story_scene',
+  'artwork_scene',
 ]);
 
 export const storyEnvironmentIds = Object.freeze(['forest', 'garden', 'pond', 'classroom', 'space', 'canyon']);
@@ -202,6 +205,15 @@ function parseStoryScene(input) {
   return { type: 'story_scene', title, environment: input.environment, action: input.action, prop: input.prop, characters };
 }
 
+function parseArtworkScene(input) {
+  if (!hasOnlyKeys(input, new Set(['type', 'title', 'artworkSetId', 'artworkHash', 'beat']))
+    || typeof input.artworkSetId !== 'string' || !artworkSetIdPattern.test(input.artworkSetId)
+    || typeof input.artworkHash !== 'string' || !artworkChecksumPattern.test(input.artworkHash)
+    || !artworkBeats.includes(input.beat)) throw new SceneSchemaError('Artwork scene references are invalid.');
+  return { type: 'artwork_scene', title: text(input.title, 'title', sceneVisualLimits.titleCodePoints),
+    artworkSetId: input.artworkSetId, artworkHash: input.artworkHash, beat: input.beat };
+}
+
 /** Validate and normalize an untrusted version-1 declarative scene visual. */
 export function parseSceneVisual(input) {
   if (!isRecord(input) || typeof input.type !== 'string' || !sceneVisualTypes.includes(input.type)) {
@@ -211,6 +223,7 @@ export function parseSceneVisual(input) {
   if (input.type === 'concept_map') return parseConceptMap(input);
   if (input.type === 'process_flow') return parseProcessFlow(input);
   if (input.type === 'array_search') return parseArraySearch(input);
+  if (input.type === 'artwork_scene') return parseArtworkScene(input);
   return parseStoryScene(input);
 }
 

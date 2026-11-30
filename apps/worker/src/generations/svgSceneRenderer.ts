@@ -111,6 +111,7 @@ export function renderStoryLayerPng(contents: string): Uint8Array {
 
 export function renderSceneSvg(scene: PlanScene, progress = 1, elapsedSeconds = progress * scene.durationSeconds): string {
   const visual = parseSceneVisual(scene.visual);
+  if (visual.type === 'artwork_scene') throw new Error('artwork_requires_approved_layers');
   const sceneProgress = clamp01(progress);
   if (visual.type === 'story_scene') {
     const { stage, action } = renderStoryLayers(visual, sceneProgress, elapsedSeconds);

@@ -1,6 +1,6 @@
 export type GenerationStatus = 'queued' | 'running' | 'ready' | 'failed' | 'artifact_deleted';
 export type GenerationStage = 'queued' | 'narrating' | 'captioning' | 'rendering' | 'assembling' | 'uploading' | 'verifying' | 'complete';
-export type GenerationErrorCode = 'plan_changed' | 'quota_exceeded' | 'queue_unavailable' | 'narration_unavailable' | 'render_failed' | 'artifact_invalid' | 'storage_unavailable' | 'worker_timeout' | 'internal_error';
+export type GenerationErrorCode = 'plan_changed' | 'quota_exceeded' | 'queue_unavailable' | 'narration_unavailable' | 'artwork_unavailable' | 'render_failed' | 'artifact_invalid' | 'storage_unavailable' | 'worker_timeout' | 'internal_error';
 export declare const generationStatuses: readonly GenerationStatus[];
 export declare const generationStages: readonly GenerationStage[];
 export declare const generationErrorCodes: readonly GenerationErrorCode[];

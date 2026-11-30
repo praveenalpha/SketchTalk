@@ -61,6 +61,7 @@ async function purgeProject(jobRef: FirebaseFirestore.DocumentReference, job: De
   const generationSnapshots = await projectRef.collection('generations').get();
   const storage = getPrivateArtifactStorage();
   try {
+    await storage.deletePrefix(`private/${job.ownerUid}/${job.projectId}/artwork/`);
     for (const generation of generationSnapshots.docs) {
       const artifact: unknown = generation.get('artifact');
       const generationPrefix = `private/${job.ownerUid}/${job.projectId}/${generation.id}/`;

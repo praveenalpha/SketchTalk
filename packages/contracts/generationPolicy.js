@@ -30,6 +30,7 @@ export const generationErrorMessages = Object.freeze({
   quota_exceeded: 'The generation limit has been reached. Try again later.',
   queue_unavailable: 'The generation service could not start the job.',
   narration_unavailable: 'Narration could not be created.',
+  artwork_unavailable: 'The approved artwork could not be loaded. Check the artwork draft or renderer setup.',
   render_failed: 'The video could not be rendered.',
   artifact_invalid: 'The generated video did not pass verification.',
   storage_unavailable: 'The video could not be saved.',

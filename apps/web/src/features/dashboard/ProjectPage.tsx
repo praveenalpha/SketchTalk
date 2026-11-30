@@ -6,9 +6,10 @@ import { crowActionProps, elephantActionProps, storyActionIds, storyCharacterIds
 import { estimateNarrationDurationSeconds, isNarrationTimingMismatch } from '@sketchtalk/contracts/planPolicy';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
+import { ArtworkPreview } from './ArtworkPreview';
 import { Brand } from '../../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
-import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getGeneration, getGenerationFeedback, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, sendIdeaChat, submitGenerationFeedback, updateBrief, updateReviewDisposition, type GenerationFeedback, type IdeaChatMessage } from './projectsApi';
+import { approvePlan, createGeneration, createPlan, createReview, deleteGenerationArtifact, getArtworkMode, getGeneration, getGenerationFeedback, getGenerationMediaUrls, getPlan, getProject, getReview, ProjectsApiError, savePlanRevision, sendIdeaChat, submitGenerationFeedback, updateBrief, updateReviewDisposition, type GenerationFeedback, type IdeaChatMessage } from './projectsApi';
 
 type SpeechRecognitionResultEvent = Event & { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type SpeechRecognitionLike = {
@@ -110,6 +111,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [sceneDrafts, setSceneDrafts] = useState<PlanScene[]>([]);
   const [planError, setPlanError] = useState<string | null>(null);
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+  const [isCreatingArtwork, setIsCreatingArtwork] = useState(false);
+  const [artworkMode, setArtworkMode] = useState<'fixture' | 'gemini' | null>(null);
+  const [readyArtworkId, setReadyArtworkId] = useState<string | null>(null);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [isApprovingPlan, setIsApprovingPlan] = useState(false);
   const [acknowledgedPlanHash, setAcknowledgedPlanHash] = useState<string | null>(null);
@@ -128,6 +132,24 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const activeGenerationId = generation?.status === 'queued' || generation?.status === 'running' ? generation.id : null;
   const queuedAt = generation?.status === 'queued' ? Date.parse(generation.createdAt) : Number.NaN;
   const queuedForSeconds = Number.isFinite(queuedAt) ? Math.max(0, Math.floor((Date.now() - queuedAt) / 1000)) : 0;
+
+  const firstVisual = plan?.scenes[0]?.visual;
+  const artworkSetId = firstVisual?.type === 'artwork_scene' ? firstVisual.artworkSetId : null;
+  const artworkToken = useCallback(async () => {
+    if (!user) throw new Error('Sign in to view artwork.');
+    return user.getIdToken();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    void user.getIdToken().then((token) => getArtworkMode(token, controller.signal)).then((mode) => {
+      if (!controller.signal.aborted) setArtworkMode(mode);
+    }).catch(() => {
+      if (!controller.signal.aborted) setArtworkMode(null);
+    });
+    return () => controller.abort();
+  }, [user]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!user) throw new ProjectsApiError('Please sign in again to open this project.');
@@ -574,15 +596,17 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     scriptDraft !== plan.scriptText || JSON.stringify(sceneDrafts) !== JSON.stringify(plan.scenes)
   );
 
-  const generatePlan = async () => {
+  const generatePlan = async (artwork = false) => {
     if (!user || !project || isGeneratingPlan || isSavingPlan) return;
     setIsGeneratingPlan(true);
+    setIsCreatingArtwork(artwork);
     setPlanError(null);
     try {
       const response = await createPlan(await user.getIdToken(), projectId, {
         briefVersionId: project.brief.versionId,
         ...(review?.briefVersionId === project.brief.versionId ? { reviewId: review.id } : {}),
         force: plan !== null,
+        artwork,
       });
       if (!response.isCurrent || response.plan.briefVersionId !== project.brief.versionId) {
         const current = await load();
@@ -600,6 +624,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       setPlanError(cause instanceof ProjectsApiError ? cause.message : 'We could not create a plan. Please try again.');
     } finally {
       setIsGeneratingPlan(false);
+      setIsCreatingArtwork(false);
     }
   };
 
@@ -779,8 +804,18 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </button>
               </div>
               <p className="project-plan-intro">Start with a draft based on your saved description{review ? ' and advisory review' : ''}. Edit the narration and each scene, then approve the exact saved version before you create a video.</p>
+              {artworkMode && project.brief.targetDurationSeconds === 30 && (
+                <div className="project-artwork-option">
+                  <p>{artworkMode === 'fixture'
+                    ? 'Use “Mina and the Lantern” as the saved description to try the local artwork sample.'
+                    : 'Create artwork for one character who notices, reaches for, and lifts an object. This sends the saved brief and generated poses to Gemini.'}</p>
+                  <button type="button" className="project-edit-button" onClick={() => void generatePlan(true)} disabled={isGeneratingPlan || isSavingPlan || isApprovingPlan || isEditing || isReviewing || planHasChanges || Boolean(activeGenerationId)}>
+                    {isCreatingArtwork ? 'Preparing artwork…' : 'Create draft with artwork'}
+                  </button>
+                </div>
+              )}
               {planError && <p className="project-review-error" role="alert">{planError}</p>}
-              {isGeneratingPlan && <p className="project-review-loading" role="status">Planning a narration and scene outline…</p>}
+              {isGeneratingPlan && <p className="project-review-loading" role="status">{isCreatingArtwork ? 'Preparing the setting, object, and four character poses…' : 'Planning a narration and scene outline…'}</p>}
               {!plan && !isGeneratingPlan && <p className="project-plan-empty">Your script and scene outline will appear here. You can edit every scene before approval.</p>}
               {plan && plan.briefVersionId === project.brief.versionId && (
                 <div className="project-plan-editor">
@@ -789,15 +824,16 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   <textarea id="plan-script" value={scriptDraft} onChange={(event) => setScriptDraft(event.target.value)} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} />
                   <p className="project-plan-estimate">Estimated narration: about {estimateNarrationDurationSeconds(scriptDraft)} seconds at 130 words per minute. Target video: {project.brief.targetDurationSeconds} seconds. Timing estimate is a guide.</p>
                   {isNarrationTimingMismatch(estimateNarrationDurationSeconds(scriptDraft), project.brief.targetDurationSeconds) && <label className="project-plan-timing-warning"><input type="checkbox" checked={acknowledgedPlanHash === plan.contentHash} onChange={(event) => setAcknowledgedPlanHash(event.target.checked ? plan.contentHash : null)} disabled={planHasChanges || plan.status !== 'draft' || isApprovingPlan} /> The narration estimate is far from the target video length. I have reviewed this difference and want to approve this version.</label>}
+                  {artworkSetId && <ArtworkPreview key={artworkSetId} projectId={projectId} setId={artworkSetId} getToken={artworkToken} onReady={setReadyArtworkId} />}
                   <h3>Scene outline</h3>
                   <p className="project-plan-estimate">Scene durations should total about {project.brief.targetDurationSeconds} seconds.</p>
                   <ol className="project-scene-list">
                     {sceneDrafts.map((scene, index) => (
                       <li className="project-scene-card" key={scene.sceneId}>
-                        <div className="project-scene-card-heading"><h4>Scene {index + 1}</h4><div className="project-scene-order-actions" aria-label={`Reorder scene ${index + 1}`}>
+                        <div className="project-scene-card-heading"><h4>Scene {index + 1}</h4>{!artworkSetId && <div className="project-scene-order-actions" aria-label={`Reorder scene ${index + 1}`}>
                           <button type="button" onClick={() => moveScene(index, -1)} disabled={index === 0 || plan.status !== 'draft' || isSavingPlan} aria-label={`Move scene ${index + 1} up`}>↑</button>
                           <button type="button" onClick={() => moveScene(index, 1)} disabled={index === sceneDrafts.length - 1 || plan.status !== 'draft' || isSavingPlan} aria-label={`Move scene ${index + 1} down`}>↓</button>
-                        </div></div>
+                        </div>}</div>
                         <label htmlFor={`scene-duration-${scene.sceneId}`}>Scene length (seconds)</label>
                         <input id={`scene-duration-${scene.sceneId}`} type="number" min={1} max={90} value={scene.durationSeconds} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => ({ ...current, durationSeconds: Number(event.target.value) }))} />
                         <label htmlFor={`scene-narration-${scene.sceneId}`}>Narration for this scene</label>
@@ -881,7 +917,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                   <div className="project-plan-actions">
                     <button className="project-edit-button" type="button" onClick={() => { setScriptDraft(plan.scriptText); setSceneDrafts(plan.scenes); setPlanError(null); }} disabled={!planHasChanges || isSavingPlan || plan.status !== 'draft'}>Discard edits</button>
                     <button className="dashboard-primary-action" type="button" onClick={() => void savePlan()} disabled={!planHasChanges || isSavingPlan || plan.status !== 'draft'}>{isSavingPlan ? 'Saving version…' : 'Save new plan version'}</button>
-                    <button className="project-edit-button" type="button" onClick={() => void approveCurrentPlan()} disabled={plan.status !== 'draft' || planHasChanges || isApprovingPlan || isSavingPlan || (isNarrationTimingMismatch(plan.estimatedDurationSeconds, project.brief.targetDurationSeconds) && acknowledgedPlanHash !== plan.contentHash)}>{isApprovingPlan ? 'Approving…' : 'Approve this version'}</button>
+                    <button className="project-edit-button" type="button" onClick={() => void approveCurrentPlan()} disabled={plan.status !== 'draft' || planHasChanges || isApprovingPlan || isSavingPlan || isGeneratingPlan || (artworkSetId !== null && readyArtworkId !== artworkSetId) || (isNarrationTimingMismatch(plan.estimatedDurationSeconds, project.brief.targetDurationSeconds) && acknowledgedPlanHash !== plan.contentHash)}>{isApprovingPlan ? 'Approving…' : 'Approve this version'}</button>
                   </div>
                   {planHasChanges && <p className="project-plan-estimate" role="status">Save your changes as a new plan version before approving. Approval always applies to a saved version.</p>}
                 </div>

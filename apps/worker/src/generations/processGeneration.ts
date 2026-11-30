@@ -22,7 +22,8 @@ import { getPrivateArtifactStorage } from './artifactStorage.js';
 import { renderScenePng } from './svgSceneRenderer.js';
 import { isCrowAction } from './crowStoryShots.js';
 import { isElephantAction } from './heavyLiftShots.js';
-import { getOpenToonzConfig, renderOpenToonzShot } from './openToonzRenderer.js';
+import { getOpenToonzConfig, renderOpenToonzLayers, renderOpenToonzShot } from './openToonzRenderer.js';
+import { artworkShot, loadArtwork, type ArtworkImages } from './artworkSceneRenderer.js';
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
 if (!projectId) throw new Error('FIREBASE_PROJECT_ID is required by the generation worker.');
@@ -449,12 +450,13 @@ async function buildVideo(
   durations: number[],
   captionsPath: string,
   outputPath: string,
+  artwork: ArtworkImages | null,
   onSceneRendered: (completedScenes: number) => Promise<void>,
 ): Promise<number> {
   const filterParts: string[] = [];
   const concatInputs: string[] = [];
   const args: string[] = ['-hide_banner', '-loglevel', 'error'];
-  const openToonz = scenes.some(({ visual }) => visual.type === 'story_scene') ? getOpenToonzConfig() : null;
+  const openToonz = artwork || scenes.some(({ visual }) => visual.type === 'story_scene') ? getOpenToonzConfig() : null;
   let openToonzScenes = 0;
   for (let index = 0; index < scenes.length; index += 1) {
     const scene = scenes[index]!;
@@ -464,7 +466,11 @@ async function buildVideo(
     if (frameCount > generationLimits.maxArtifactDurationSeconds * fps) throw new Error('render_duration_invalid');
     const scenePrefix = `scene-${String(index + 1).padStart(2, '0')}`;
     let scenePattern = join(directory, `${scenePrefix}-%04d.png`);
-    if (openToonz && visual.type === 'story_scene') {
+    if (visual.type === 'artwork_scene') {
+      if (!openToonz || !artwork) throw new Error('artwork_unavailable');
+      scenePattern = await renderOpenToonzLayers(directory, scenePrefix, frameCount, fps, openToonz, artworkShot(visual, artwork, frameCount));
+      openToonzScenes += 1;
+    } else if (openToonz && visual.type === 'story_scene') {
       scenePattern = await renderOpenToonzShot(directory, scenePrefix, visual, frameCount, fps, openToonz);
       openToonzScenes += 1;
     } else {
@@ -482,7 +488,9 @@ async function buildVideo(
   }
   const captionFilterPath = captionsPath.replace(/\\/gu, '\\\\').replace(/:/gu, '\\:').replace(/'/gu, "\\'");
   filterParts.push(`${concatInputs.join('')}concat=n=${scenes.length}:v=1:a=1[v][a]`);
-  filterParts.push(`[v]subtitles=filename='${captionFilterPath}':force_style='FontName=DejaVu Sans,FontSize=23,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=3,BackColour=&HCC34446D,Alignment=2,MarginV=45'[vc]`);
+  const fontSize = artwork ? 19 : 23;
+  const bottomMargin = artwork ? 9 : 45;
+  filterParts.push(`[v]subtitles=filename='${captionFilterPath}':force_style='FontName=DejaVu Sans,FontSize=${fontSize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=3,BackColour=&HCC34446D,Alignment=2,MarginV=${bottomMargin}'[vc]`);
   args.push('-filter_complex', filterParts.join(';'), '-map', '[vc]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart');
   if (openToonzScenes > 0) args.push('-metadata', `comment=Story shots composited in OpenToonz: ${openToonzScenes}`);
   args.push('-y', outputPath);
@@ -593,6 +601,16 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
   let stage: string = 'narrating';
   let usageSummary: Record<string, number> = { narrationCharacterCount: 0, narrationDurationSeconds: 0, renderDurationMs: 0 };
   try {
+    let artwork: ArtworkImages | null = null;
+    const visual = claim.planScenes[0]?.visual;
+    if (visual?.type === 'artwork_scene') {
+      try {
+        if (!getOpenToonzConfig()) throw new Error();
+        const source = await firestore.collection('users').doc(claim.ownerUid).collection('projects').doc(task.projectId)
+          .collection('artworkSets').doc(visual.artworkSetId).get();
+        artwork = await loadArtwork(visual, source.get('manifest'), claim.ownerUid, task.projectId);
+      } catch { throw new Error('artwork_unavailable'); }
+    }
     const configuredTts = getConfiguredTts(claim.generationData);
     const audioResults: Array<{ path: string; durationSeconds: number; characterCount: number }> = [];
     for (let index = 0; index < claim.planScenes.length; index += 1) {
@@ -620,7 +638,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
     await updateStage(generationRef, claim.leaseId, stage, 50, usageSummary);
     const outputPath = join(directory, 'output.mp4');
     const renderStart = Date.now();
-    usageSummary.openToonzScenes = await buildVideo(directory, claim.planScenes, audioResults.map((result) => result.path), videoDurations, captionsPath, outputPath,
+    usageSummary.openToonzScenes = await buildVideo(directory, claim.planScenes, audioResults.map((result) => result.path), videoDurations, captionsPath, outputPath, artwork,
       async (completedScenes) => updateStage(generationRef, claim.leaseId, stage, 50 + Math.round(completedScenes / claim.planScenes.length * 25), usageSummary));
     usageSummary.renderDurationMs = Date.now() - renderStart;
 
@@ -680,6 +698,8 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
     if (error instanceof TtsProviderError) {
       errorCode = 'narration_unavailable';
       retryable = error.retryDisposition === 'safe';
+    } else if (error instanceof Error && error.message === 'artwork_unavailable') {
+      errorCode = 'artwork_unavailable';
     } else if (error instanceof Error && error.message === 'artifact_invalid') {
       errorCode = 'artifact_invalid';
     } else if (stage === 'narrating') {

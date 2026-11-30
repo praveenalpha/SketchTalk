@@ -484,6 +484,10 @@ Returns `{ "plan": <Plan resource>, "cached": boolean, "isCurrent": boolean }`. 
 
 The plan resource includes its ID/version, source brief and optional review IDs, `draft`/`approved`/`superseded` status, narration script, server-derived duration estimate, ordered scenes, scene schema version, server-generated content hash, timestamps, and provider/model identifiers. Provider identifiers do not expose credentials.
 
+Pass the optional boolean `artwork: true` to create a generated artwork draft. The first version supports 30-second projects with one character, one handheld prop, one setting, and four ordered beats. Each `artwork_scene` has a `title`, `artworkSetId`, `artworkHash`, and `beat` of `notice`, `reach`, `lift`, or `react`. The plan hash binds the artwork manifest. Edits may update the narration, captions, titles, and durations while keeping the asset references and beat order. Unsupported briefs return `422 artwork_brief_unsupported`. An unavailable service returns `503 artwork_unavailable`.
+
+Authenticated clients can check `GET /v1/artwork/capability` for a `mode` of `fixture`, `gemini`, or `null`. A project owner can request a private PNG from `GET /v1/projects/{projectId}/artwork/{setId}/{role}`. Roles are `background`, `prop`, `notice`, `reach`, `hold`, and `react`.
+
 ### 5.12 Get plan
 
 #### `GET /v1/projects/{projectId}/plans/{planId}`

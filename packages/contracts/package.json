@@ -32,6 +32,10 @@
     "./generationCost": {
       "types": "./generationCost.d.ts",
       "import": "./generationCost.js"
+    },
+    "./artworkPolicy": {
+      "types": "./artworkPolicy.d.ts",
+      "import": "./artworkPolicy.js"
     }
   }
 }

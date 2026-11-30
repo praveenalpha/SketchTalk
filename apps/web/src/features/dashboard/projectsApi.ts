@@ -13,6 +13,7 @@ import type { ReviewDisposition, ReviewResource } from '@sketchtalk/contracts/re
 import { parsePlanResource } from '@sketchtalk/contracts/planPolicy';
 import { parseGenerationResource } from '@sketchtalk/contracts/generationPolicy';
 import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
+import type { ArtworkRole } from '@sketchtalk/contracts/artworkPolicy';
 
 export class ProjectsApiError extends Error {}
 
@@ -289,10 +290,25 @@ function parsePlanEnvelope(value: unknown, hasCached: boolean): PlanResponse {
 export async function createPlan(
   idToken: string,
   projectId: string,
-  input: { briefVersionId: string; reviewId?: string; force?: boolean },
+  input: { briefVersionId: string; reviewId?: string; force?: boolean; artwork?: boolean },
 ): Promise<PlanResponse> {
   const result = await requestProjectApi<unknown>(idToken, `/projects/${encodeURIComponent(projectId)}/plans`, 'POST', input);
   return parsePlanEnvelope(result, true);
+}
+
+export async function getArtworkMode(idToken: string, signal: AbortSignal): Promise<'fixture' | 'gemini' | null> {
+  const result = await requestProjectApi<{ mode?: unknown }>(idToken, '/artwork/capability', 'GET', undefined, signal);
+  return result.mode === 'fixture' || result.mode === 'gemini' ? result.mode : null;
+}
+
+export async function getArtworkPreview(idToken: string, projectId: string, setId: string, role: ArtworkRole, signal: AbortSignal): Promise<Blob> {
+  const response = await fetch(`${getApiBaseUrl()}/projects/${encodeURIComponent(projectId)}/artwork/${encodeURIComponent(setId)}/${role}`, {
+    headers: { Authorization: `Bearer ${idToken}` }, signal,
+  });
+  if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png') {
+    throw new ProjectsApiError('Could not load the artwork preview.');
+  }
+  return response.blob();
 }
 
 export async function getPlan(idToken: string, projectId: string, planId: string): Promise<PlanResponse> {

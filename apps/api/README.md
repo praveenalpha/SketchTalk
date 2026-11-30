@@ -121,3 +121,13 @@ The API starts without a Firebase project ID so the public health routes remain 
 
 - `GET /healthz` returns the existing service liveness response.
 - `GET /v1/healthz` returns the versioned API health response and requires no token.
+
+## Generated artwork drafts
+
+Set `GENERATION_ARTWORK_PROVIDER=fixture` on a local API using the demo Firestore emulator. In a 30-second project with the description **Mina and the Lantern**, choose **Create draft with artwork** in Script & Scenes. Review the setting, prop, and character poses, then approve and generate using a worker with OpenToonz configured. The standard plan flow remains available for other briefs.
+
+For live artwork, set `GENERATION_ARTWORK_PROVIDER=gemini` and `ARTWORK_IMAGE_REQUESTS_CONFIRMED=true` on the API with the existing server-side Gemini key. The optional `ARTWORK_GEMINI_IMAGE_MODEL` overrides the default `gemini-3.1-flash-lite-image`. One draft requests up to three images plus planning and image understanding. The API reserves at most one live artwork attempt per user per UTC day and six across the environment. Failed calls can still count toward usage.
+
+Enable this mode with a worker that has OpenToonz and shares the API's private object storage. The first version supports one character, one handheld object, and one setting in a 30-second story. The four beats are notice, reach, lift, and react. The service rejects incompatible briefs and unusable artwork. A new draft creates a new asset set. Caption and narration edits keep the same asset set and preserve the beat order. The approved plan hash includes the artwork manifest hash.
+
+The owner-only capability endpoint is `GET /v1/artwork/capability`. Create a draft with `artwork: true` on the existing plans endpoint. The owner-only artwork endpoint is `GET /v1/projects/{projectId}/artwork/{setId}/{role}`. Firestore stores metadata and checksums. PNGs use the private project prefix and follow project and account deletion.

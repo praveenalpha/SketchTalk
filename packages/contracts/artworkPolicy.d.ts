@@ -1,0 +1,11 @@
+export declare const artworkRoles: readonly ['background', 'prop', 'notice', 'reach', 'hold', 'react'];
+export declare const artworkBeats: readonly ['notice', 'reach', 'lift', 'react'];
+export type ArtworkRole = (typeof artworkRoles)[number];
+export type ArtworkBeat = (typeof artworkBeats)[number];
+export declare const artworkSetIdPattern: RegExp;
+export declare const artworkChecksumPattern: RegExp;
+export declare const maxArtworkBytes: number;
+export type ArtworkImageInfo = { checksum: string; byteSize: number; width: number; height: number; origin: [number, number]; grip: [number, number] | null };
+export type ArtworkManifest = Record<ArtworkRole, ArtworkImageInfo>;
+export declare function parseArtworkManifest(input: unknown): ArtworkManifest;
+export declare function artworkObjectKey(uid: string, projectId: string, setId: string, role: ArtworkRole): string;
