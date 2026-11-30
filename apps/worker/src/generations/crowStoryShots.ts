@@ -1,147 +1,148 @@
 import { crowActionIds, type CrowAction, type StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import { crowBeakTip, renderCrowRig, type CrowPose } from './crowRig.js';
-
-const clamp = (value: number) => Math.min(1, Math.max(0, value));
-const mix = (from: number, to: number, amount: number) => from + (to - from) * amount;
-function ease(time: number, start: number, end: number): number {
-  const fraction = clamp((time - start) / (end - start));
-  return fraction * fraction * (3 - 2 * fraction);
-}
+import { blink, clampUnit, ease, mix, pulse, stageDepth, storyStage } from './storyStage.js';
 
 export function isCrowAction(action: StorySceneVisual['action']): action is CrowAction {
   return crowActionIds.some((candidate) => candidate === action);
 }
 
-const perched: CrowPose = { x: 700, y: 343, scale: 1, gaze: 0.7 };
-const lowWater = 527;
-const extendedHead = { headAngle: 49, reachX: 16, reachY: 84 };
-const highWater = crowBeakTip({ ...perched, ...extendedHead }).y + 2;
+const lowWater = 490;
+const highWater = 374;
+const pebbleCount = 3;
+const crowBesidePot = { x: 443, y: 454, scale: 2.3, gaze: .85, reachX: 21, reachY: -6 };
+const crowAtRim = { x: 466, y: 429, scale: 2.32, tilt: 11, headAngle: 6, reachX: 43, reachY: -19, gaze: 1 };
+const pebblePosition = { x: 810, y: 527 };
+const pebbleBeds = [[741, 546, -18], [777, 552, 25], [854, 545, 41]] as const;
 
-function landscape(environment: StorySceneVisual['environment'], drift: number, dry: boolean): string {
-  if (environment === 'classroom') return `<rect width="1280" height="720" fill="#fff0d0"/><path d="M0 478H1280V720H0Z" fill="#d4a476"/><path d="M0 492H1280M150 492L72 720M510 492L480 720M890 492L946 720" stroke="#bb8b63" stroke-width="6"/><rect x="100" y="92" width="430" height="264" rx="24" fill="#587d75" stroke="#9d745a" stroke-width="18"/><path d="M165 165H450M165 212H375" stroke="#e7ecca" stroke-width="8" stroke-linecap="round"/>`;
-  if (environment === 'space') return `<rect width="1280" height="720" fill="#2c2b53"/><circle cx="1020" cy="182" r="86" fill="#f6bc83"/><path d="M0 512Q310 420 645 516T1280 484V720H0Z" fill="#797aa7"/><path d="M146 96v16m-8-8h16m213 68v16m-8-8h16m366-57v16m-8-8h16m380 135v16m-8-8h16" stroke="#fff0c6" stroke-width="4" stroke-linecap="round"/>`;
-  const ground = dry ? '#e6b581' : environment === 'forest' ? '#8fa678' : '#c0bd79';
-  const hills = dry ? '#d79876' : '#95a88a';
-  return `<defs>
-    <linearGradient id="crow-sky" x2="0" y2="1"><stop stop-color="#a4cada"/><stop offset="100%" stop-color="#f9dfae"/></linearGradient>
-    <linearGradient id="crow-ground" x2="0" y2="1"><stop stop-color="${ground}"/><stop offset="100%" stop-color="#e4c89c"/></linearGradient>
-  </defs>
-  <rect width="1280" height="720" fill="url(#crow-sky)"/>
-  <circle cx="1010" cy="158" r="98" fill="#fff2be" opacity=".35"/><circle cx="1010" cy="158" r="61" fill="#ffe5a1"/>
-  <g transform="translate(${-drift * .28} 0)" fill="#fff0d5" opacity=".72">
-    <path d="M105 156q40-30 70-8q24-47 72-10q40-8 58 18Z"/><path d="M635 121q33-41 68-15q41-32 78 15Z"/>
-  </g>
-  <path d="M0 441Q163 234 383 394Q516 287 718 406Q990 263 1280 408V720H0Z" fill="#cfad95"/>
-  <path d="M0 462Q171 362 342 442T653 447Q957 349 1280 442V720H0Z" fill="${hills}"/>
-  <path d="M0 497Q305 451 602 509Q897 414 1280 476V720H0Z" fill="url(#crow-ground)"/>
-  <path d="M0 657Q326 520 632 566Q975 517 1280 577V720H0Z" fill="#eed2a0" opacity=".78"/>
-  ${dry ? '<path d="M334 542Q447 493 582 534Q525 574 334 542Z" fill="#bc896b"/><path d="M390 539l30-12 25 13 22-12 18 17m-65-18-12-7m37 20-11 12m51-7 22 8" fill="none" stroke="#875d57" stroke-width="4"/>' : ''}
-  <g fill="none" stroke="#657c64" opacity=".55" stroke-width="5" stroke-linecap="round">
-    <path d="M62 573l-9-19m9 19 11-22m178 42-9-19m9 19 11-22m844-21-9-19m9 19 11-22m88 66-9-19m9 19 11-22"/>
-  </g>
-  <g transform="translate(${-drift * .72} 0)">
-    <path d="M187 519Q216 452 200 344L183 301 204 294 238 361 270 317 287 330Q251 373 245 451L252 520Z" fill="#9d6e63"/>
-    <path d="M229 434Q221 383 213 359" fill="none" stroke="#c19073" stroke-width="9" stroke-linecap="round"/>
-    <path d="M130 319C73 298 88 238 139 218C126 170 214 151 247 192C293 163 347 200 339 243C382 278 349 325 295 320C251 369 184 361 152 328Z" fill="#819978"/>
-    <path d="M99 273Q148 216 206 259Q239 210 304 231Q331 245 331 258Q282 255 263 295Q214 269 182 306Q148 277 99 273Z" fill="#adba83"/>
+function pebble(x: number, y: number, size = 1, rotation = 0): string {
+  return `<g transform="translate(${x} ${y}) rotate(${rotation}) scale(${size})">
+    <path d="M-16 4Q-19-6-7-12Q4-16 16-5Q21 2 13 11Q-2 16-16 4Z" fill="#9a879e" stroke="#5f526f" stroke-width="3"/>
+    <path d="M-10-4Q-5-9 2-8" fill="none" stroke="#d2c4d5" stroke-width="3" stroke-linecap="round"/>
   </g>`;
 }
 
-function pebble(x: number, y: number, size = 1): string {
-  return `<g transform="translate(${x} ${y}) scale(${size})"><path d="M-14 3Q-15-7-5-10Q10-13 15-1Q19 9 3 11Q-10 12-14 3Z" fill="#91819c" stroke="#5f526f" stroke-width="3"/><path d="M-8-3Q-2-7 5-6" fill="none" stroke="#d2baca" stroke-width="2.5" stroke-linecap="round"/></g>`;
+function ripple(x: number, y: number, progress: number): string {
+  return `<ellipse cx="${x}" cy="${y}" rx="${13 + 58 * progress}" ry="${2 + 6 * progress}" fill="none"
+    stroke="#e3f6d7" stroke-width="3" opacity="${Math.sin(Math.PI * clampUnit(progress))}"/>`;
 }
 
-function waterRipples(x: number, y: number, amount: number): string {
-  const opacity = Math.sin(Math.PI * clamp(amount));
-  return `<ellipse cx="${x}" cy="${y}" rx="${8 + 47 * amount}" ry="${2 + 10 * amount}" fill="none" stroke="#d9f6ec" stroke-width="3" opacity="${opacity}"/>`;
-}
-
-function pot(water: number, cutaway: boolean, stones: number, inside = ''): string {
-  const submerged = Array.from({ length: stones }, (_, index) => pebble(779 + index * 34, 555 - (index % 2) * 7, .75)).join('');
-  return `<ellipse cx="824" cy="582" rx="187" ry="28" fill="#5f535f" opacity=".17"/>
-  <path d="M661 395Q663 515 711 563Q821 606 932 563Q980 510 984 395Z" fill="#bd735b" stroke="#8c4b50" stroke-width="7"/>
-  <ellipse cx="822" cy="395" rx="161" ry="31" fill="#795060" stroke="#e2a17b" stroke-width="12"/>
-  ${cutaway ? `<defs><clipPath id="crow-pot-interior"><path d="M675 398Q824 432 970 398Q965 505 923 552Q818 586 721 552Q677 506 675 398Z"/></clipPath></defs>
-    <g clip-path="url(#crow-pot-interior)">
-      <rect x="663" y="396" width="321" height="192" fill="#754c62"/>
-      <path d="M661 ${water}Q819 ${water - 12} 989 ${water}V590H661Z" fill="#4c9da9"/>
-      <path d="M669 ${water}Q816 ${water - 12} 984 ${water}" fill="none" stroke="#b7e1dc" stroke-width="5"/>
-      <path d="M711 ${water + 24}q51-10 96-5m35 24q46-7 78-20" fill="none" stroke="#87c5c6" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+function pot(waterY: number, stones: number, cutaway: boolean, waterMotion = 0, inside = ''): string {
+  const submerged = pebbleBeds.slice(0, stones).map(([x, y, angle], index) => pebble(x, y, 1.65, angle + index * 4)).join('');
+  const wave = `M637 ${waterY}Q714 ${waterY - 6 + waterMotion} 805 ${waterY + waterMotion}T987 ${waterY}`;
+  return `${stageDepth(807, 584, 201)}
+    <path d="M629 363Q630 488 690 556Q800 610 922 558Q988 516 996 363Z" fill="#bd755d" stroke="#824c54" stroke-width="7"/>
+    <ellipse cx="813" cy="359" rx="184" ry="29" fill="#85525e"/><ellipse cx="813" cy="356" rx="164" ry="18" fill="#684958"/>
+    ${cutaway ? `<defs><clipPath id="pot-interior"><path d="M652 371Q806 398 976 371Q968 515 915 557Q800 597 711 555Q661 495 652 371Z"/></clipPath></defs>
+    <g clip-path="url(#pot-interior)">
+      <rect x="643" y="358" width="350" height="244" fill="#75566b"/>
+      <path d="${wave}V608H637Z" fill="#499fa7"/><path d="${wave}" fill="none" stroke="#c1edcf" stroke-width="5"/>
+      <path d="M688 ${waterY + 18}q36-4 65 2m86-2q47-4 77 1m-193 27q31-2 52 2" fill="none" stroke="#83c9c1" stroke-width="3.5" stroke-linecap="round"/>
       ${submerged}${inside}
-    </g>
-    <path d="M674 412Q683 515 717 554Q823 590 924 554Q963 519 970 413" fill="none" stroke="#e4a37b" stroke-width="9"/>`
-    : '<path d="M694 447q86 38 254 5M708 485q107 31 221 4" fill="none" stroke="#e8a380" stroke-width="7" opacity=".65"/><path d="M714 515q49 36 111 35" fill="none" stroke="#a65f56" stroke-width="7" stroke-linecap="round"/>'}
-  <path d="M661 396Q826 444 984 396" fill="none" stroke="#edaf86" stroke-width="10" stroke-linecap="round"/>`;
+    </g><path d="M653 379Q663 504 711 553Q801 592 916 553Q967 508 976 377" fill="none" stroke="#f0b488" stroke-width="9"/>`
+    : '<path d="M657 413Q724 450 842 440Q924 434 970 411M675 475Q819 528 949 466" fill="none" stroke="#e5a07a" stroke-width="8" opacity=".8"/>'}
+    <path d="M629 359Q805 408 996 359" fill="none" stroke="#eaaa84" stroke-width="11" stroke-linecap="round"/>
+    <path d="M642 353Q671 345 715 343M892 343Q961 347 984 354" fill="none" stroke="#d99b7d" stroke-width="6" stroke-linecap="round"/>`;
 }
 
-function blink(time: number) {
-  return Math.max(0, 1 - Math.abs((time % 2.7) - 2.35) / .085);
+function splash(x: number, y: number, time: number): string {
+  return Array.from({ length: 7 }, (_, index) => {
+    const dx = (index - 3) * 38 * time;
+    const dy = (96 + index % 3 * 75) * time * (1 - time);
+    return `<ellipse cx="${x + dx}" cy="${y - dy}" rx="${7 - time * 4}" ry="${10 - time * 7}" fill="${index % 2 ? '#82cdcc' : '#d4f8dd'}" opacity="${Math.sin(Math.PI * time)}"/>`;
+  }).join('');
+}
+
+function reactionMarks(pose: CrowPose, opacity: number): string {
+  return `<path d="M${pose.x + 28} ${pose.y - 171}l-13-19m34 10 1-23m20 30 13-17"
+    fill="none" stroke="#fff1b8" stroke-width="6" stroke-linecap="round" opacity="${opacity}"/>`;
 }
 
 function flight(time: number, progress: number): CrowPose {
-  return {
-    x: mix(218, 1050, progress), y: 279 + Math.sin(progress * Math.PI * 2) * 38 + Math.sin(time * 7) * 6,
-    scale: 1.22, tilt: Math.sin(progress * Math.PI * 2) * 9,
-    wingAngle: Math.sin(time * Math.PI * 5) * 45, tuckedFeet: .85,
-    headAngle: 14 + Math.sin(time * 3) * 13, gaze: 1, beakOpen: .25, blink: blink(time),
-  };
+  return { x: mix(164, 1136, progress), y: 270 - Math.sin(progress * Math.PI) * 68 + Math.sin(time * 9) * 9,
+    scale: mix(1.34, 1.65, ease(progress, 0, 1)), tilt: Math.sin(progress * Math.PI * 2) * 10,
+    wingAngle: Math.sin(time * Math.PI * 5) * 51, tuckedFeet: .9,
+    headAngle: 9 + Math.sin(time * 3) * 10, gaze: 1, beakOpen: .19, blink: blink(time) };
 }
 
-/** A reusable shot for each supported action. Shot cuts and prop positions are explicit. */
-export function renderCrowStoryShot(action: CrowAction, visual: StorySceneVisual, progress: number, seconds: number): string {
-  const { environment } = visual;
+function dropShot(progress: number, time: number, mood: CrowPose['mood']): string {
+  const beats = progress * pebbleCount;
+  const completed = Math.min(pebbleCount - 1, Math.floor(beats));
+  const phase = beats - completed;
+  const release = .29;
+  const impact = .53;
+  const approach = pulse(phase, 0, .21, release, .5);
+  const reaction = pulse(phase, impact, .65, .73, 1);
+  const surprise = completed === pebbleCount - 1 ? reaction : reaction * .43;
+  const pose: CrowPose = {
+    ...crowBesidePot,
+    x: crowBesidePot.x + approach * 20 - surprise * 37,
+    y: crowBesidePot.y - approach * 27 - surprise * 54,
+    scale: crowBesidePot.scale + surprise * .15,
+    tilt: approach - surprise * 17,
+    wingAngle: -23 * approach + surprise * 67,
+    headAngle: approach * 7 - surprise * 15,
+    reachX: crowBesidePot.reachX + approach * 6 - surprise * 9,
+    beakOpen: pulse(phase, .21, release, .38, .49) * .8 + surprise * .88,
+    tuckedFeet: surprise * .55, blink: blink(time) * (1 - surprise), mood: surprise > .23 ? 'curious' : mood,
+  };
+  const releaseTip = crowBeakTip({ ...crowBesidePot, x: crowBesidePot.x + 20, y: crowBesidePot.y - 27,
+    tilt: 1, headAngle: 7, reachX: crowBesidePot.reachX + 6 });
+  const currentTip = crowBeakTip(pose);
+  const fall = clampUnit((phase - release) / (impact - release));
+  const waterY = mix(lowWater, highWater, (completed + ease(phase, impact, .91)) / pebbleCount);
+  const wave = Math.sin((phase - impact) * 26) * pulse(phase, impact, .59, .7, .99) * 8;
+  const splashTime = clampUnit((phase - impact) / .36);
+  const rockPath = phase < release
+    ? pebble(currentTip.x + 4, currentTip.y + 4, 1.05, 10)
+    : phase < impact ? pebble(mix(releaseTip.x + 4, pebblePosition.x, fall), mix(releaseTip.y + 4, waterY, fall ** 1.65), 1.05, mix(10, 125, fall))
+    : '';
+  const sinking = phase >= impact && phase < .8
+    ? pebble(mix(pebblePosition.x, pebbleBeds[completed][0], ease(phase, impact, .8)), mix(waterY, pebbleBeds[completed][1], ease(phase, impact, .8)), 1.65)
+    : '';
+  return stageDepth(crowBesidePot.x, 579, 123) + pot(waterY, completed + Number(phase >= .8), true, wave, sinking + ripple(pebblePosition.x, waterY + 3, splashTime))
+    + renderCrowRig(pose) + rockPath + splash(pebblePosition.x, waterY, splashTime) + reactionMarks(pose, surprise);
+}
+
+/** The approved story plan selects a shot. Every track is drawn locally and bound to that scene's duration. */
+export function renderCrowStoryShot(action: CrowAction, visual: StorySceneVisual, progress: number, time: number): string {
   const mood = visual.characters[0]?.emotion;
-  const background = landscape(environment, action === 'fly' ? progress * 220 : 0, action === 'fly');
-  if (action === 'fly') return background + renderCrowRig({ ...flight(seconds, progress), mood });
+  const background = storyStage(visual.environment, action === 'fly' ? progress * 65 : 0);
+  if (action === 'fly') return background + renderCrowRig({ ...flight(time, progress), mood });
   if (action === 'land') {
-    const approach = ease(progress, 0, .78);
-    const pose = { ...perched, x: mix(230, perched.x, approach), y: mix(194, perched.y, approach),
-      scale: mix(.8, 1, approach), tilt: mix(13, 0, approach), wingAngle: Math.sin(seconds * Math.PI * 5) * 45 * (1 - approach),
-      tuckedFeet: 1 - ease(progress, .42, .73), headAngle: (1 - approach) * 19, blink: blink(seconds), mood };
-    return background + pot(lowWater, false, 0) + renderCrowRig(pose);
+    const approach = ease(progress, 0, .67);
+    const settle = pulse(progress, .64, .73, .76, .93);
+    const pose: CrowPose = {
+      ...crowBesidePot, x: mix(219, 676, approach), y: mix(182, 300, approach) + settle * 10,
+      scale: mix(1.28, 1.35, approach), tilt: mix(14, 0, approach) + settle * 7,
+      wingAngle: Math.sin(time * Math.PI * 5) * 50 * (1 - approach) - settle * 26,
+      tuckedFeet: 1 - ease(progress, .39, .67), headAngle: (1 - approach) * 18, blink: blink(time), mood,
+    };
+    return background + pot(lowWater, 0, false) + renderCrowRig(pose);
   }
   if (action === 'pick_up') {
-    const scoop = ease(progress, .12, .45) * (1 - ease(progress, .49, .84));
-    const pose = { x: 480, y: 488, scale: 1.27, headAngle: scoop * 52, reachX: scoop * 20, reachY: scoop * 54,
-      beakOpen: scoop * .85, gaze: 1, blink: blink(seconds), mood };
+    const scoop = pulse(progress, .11, .47, .53, .91);
+    const pose = { ...crowBesidePot, x: 404, y: 455, tilt: scoop * 11, headAngle: scoop * 55,
+      reachX: 17 + scoop * 15, reachY: scoop * 42, wingAngle: -scoop * 23, beakOpen: scoop * .65,
+      blink: blink(time), mood };
     const tip = crowBeakTip(pose);
-    const pickup = crowBeakTip({ ...pose, headAngle: 52, reachX: 20, reachY: 54 });
-    const held = progress >= .45;
-    return `<g transform="translate(-126 -110) scale(1.17)">${background}<g transform="translate(0 -100)">
-      ${pebble(pickup.x + 48, pickup.y + 20)}${pebble(pickup.x + 87, pickup.y + 2, .8)}
-      ${renderCrowRig(pose)}${pebble(held ? tip.x : pickup.x, (held ? tip.y : pickup.y) + 5)}</g></g>`;
+    const ground = crowBeakTip({ ...pose, tilt: 11, headAngle: 55, reachX: 32, reachY: 42 });
+    const held = progress >= .47;
+    return background + stageDepth(404, 579, 123) + pebble(ground.x + 43, ground.y + 13) + pebble(ground.x + 84, ground.y - 6, .73)
+      + renderCrowRig(pose) + pebble(held ? tip.x + 4 : ground.x + 4, (held ? tip.y : ground.y) + 4, 1.05);
   }
+  if (action === 'drop') return background + dropShot(progress, time, mood);
 
-  const pose = { ...perched, blink: blink(seconds), mood };
-  if (action === 'reach' || action === 'drink') {
-    const dip = ease(progress, .13, .49) * (1 - ease(progress, .72, .94));
-    const head = { ...pose, headAngle: extendedHead.headAngle * dip, reachX: extendedHead.reachX * dip,
-      reachY: extendedHead.reachY * dip, beakOpen: dip * .6 };
-    const waterY = action === 'drink' ? highWater : lowWater;
-    const ripple = action === 'drink' && dip > .99
-      ? waterRipples(crowBeakTip(head).x, highWater + 2, ((progress - .49) * 9 + 1) % 1) : '';
-    return `<g transform="translate(-364 -102) scale(1.35)">${background}<g transform="translate(0 -76)">${pot(waterY, true, action === 'drink' ? 3 : 0, ripple)}${renderCrowRig(head)}</g></g>`;
-  }
-
-  // Each pebble reaches the surface before its share of the water rise starts.
-  const cycles = clamp(progress) * 3;
-  const completed = Math.min(2, Math.floor(cycles));
-  const phase = cycles - completed;
-  const lowerHead = ease(phase, 0, .29) * (1 - ease(phase, .4, .77));
-  const head = { ...pose, headAngle: lowerHead * 24, reachX: lowerHead * 16, reachY: lowerHead * 16,
-    beakOpen: ease(phase, .29, .38) * (1 - ease(phase, .41, .54)) };
-  const release = .34;
-  const impact = .62;
-  const priorWater = mix(lowWater, highWater, completed / 3);
-  const waterY = mix(priorWater, highWater, ease(phase, impact, .94) / (3 - completed));
-  const tip = crowBeakTip(head);
-  const releaseTip = crowBeakTip({ ...pose, headAngle: 24, reachX: 16, reachY: 16 });
-  const fall = clamp((phase - release) / (impact - release));
-  const stone = phase < release ? pebble(tip.x, tip.y + 7, .83) : '';
-  const falling = phase >= release && phase < impact ? pebble(releaseTip.x, mix(releaseTip.y + 7, priorWater, fall ** 1.65), .83) : '';
-  const ripple = phase >= impact ? waterRipples(releaseTip.x, waterY + 5, clamp((phase - impact) / .32)) : '';
-  const splash = phase >= impact && phase < .85
-    ? `<path d="M${releaseTip.x - 17} ${waterY - 9}l-8-13m22 10v-20m14 24 11-11" stroke="#bce7df" stroke-width="5" stroke-linecap="round" opacity="${1 - (phase - impact) / .23}"/>`
-    : '';
-  return `<g transform="translate(-191 -59) scale(1.18)">${background}<g transform="translate(0 -77)">${pot(waterY, true, completed + Number(phase >= impact), ripple)}${renderCrowRig(head)}${stone}${falling}${splash}</g></g>`;
+  const drink = action === 'drink';
+  const sip = pulse(progress, .15, .57, drink ? .81 : .62, .97);
+  const gulp = drink ? Math.sin(time * 14) * sip : 0;
+  const pose: CrowPose = { ...crowBesidePot,
+    x: mix(crowBesidePot.x, crowAtRim.x, sip), y: mix(crowBesidePot.y, crowAtRim.y, sip),
+    tilt: crowAtRim.tilt * sip, headAngle: crowAtRim.headAngle * sip + gulp * 1.8,
+    reachX: mix(crowBesidePot.reachX, crowAtRim.reachX, sip), reachY: mix(crowBesidePot.reachY, crowAtRim.reachY, sip),
+    wingAngle: -26 * sip + (drink ? pulse(progress, .82, .91, .94, 1) * 34 : 0),
+    beakOpen: .39 * sip + gulp * .1, blink: blink(time) * (1 - sip) + sip * (drink ? .72 : .08), mood,
+  };
+  const waterY = drink ? highWater : lowWater;
+  const ripples = drink && sip > .96 ? ripple(crowBeakTip(pose).x, waterY + 3, (time * 2) % 1) : '';
+  return background + stageDepth(crowBesidePot.x, 579, 123) + pot(waterY, drink ? pebbleCount : 0, true, gulp * 2, ripples) + renderCrowRig(pose);
 }

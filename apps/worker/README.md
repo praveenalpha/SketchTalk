@@ -30,7 +30,9 @@ The R2 adapter checks per-object errors returned by `DeleteObjects`; a partial d
 
 The local fake mode renders validated SVG scenes to MP4, sampling motion at 12 fps and encoding at 24 fps. It sets `demoMode: true` and keeps files private under `generation-output/` (ignored by Git). Audio is silent by default. For a macOS development worker, add `GENERATION_LOCAL_NARRATION=macos` to `.env.worker.local` and restart `npm run dev:generation-worker`. New jobs use the Mac's Rishi voice for Indian English and Samantha for US English without a cloud TTS request. The worker measures each scene's narration before timing captions and embeds the audio in the downloaded MP4. Existing MP4s need a new generation to include narration.
 
-Crow story shots use a reusable layered character and sample at the full 24 fps. The six actions cover flight, landing on the pot, reaching for low water, picking up a pebble, dropping pebbles, and drinking. Plan a fresh thirsty crow draft to use these shots. Older plans with the original actions remain valid.
+Story scenes use full-frame illustrated sets, reusable character poses, and action-specific timing. The crow shots sample at 24 fps and cover flight, landing, reaching for low water, picking up a pebble, dropping pebbles, and drinking. During the drop, the pebble makes contact before the water rises and the crow reacts. Other story actions include walking with a prop, handing it to a second character, pouring, and reacting to a flower blooming.
+
+The worker renders the animation with its existing SVG and FFmpeg pipeline. The OpenToonz spike served as a reference for composition and timing. Approved story plans use the new renderer on their next successful generation. Create a fresh script and scenes if the older plan uses diagrams or lacks the story actions you want. Stored downloads show the animation from their own generation.
 
 ```sh
 npm run dev:generation-worker

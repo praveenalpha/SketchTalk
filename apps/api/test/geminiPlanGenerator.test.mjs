@@ -55,7 +55,7 @@ test('Gemini uses the shared exact action enums and the new prompt version', asy
   const { generator, output, body } = await generateFromVisuals(t, visuals, 90);
   const plan = parsePlanDraft(output, 90);
   deepEqual(plan.scenes.map((scene) => scene.visual.action), actions);
-  equal(generator.promptVersion, 'scene-plan-v4');
+  equal(generator.promptVersion, 'scene-plan-v5');
   const config = body.generationConfig;
   const story = config.responseSchema.properties.scenes.items.properties.visual.anyOf
     .find(({ properties }) => properties.type.enum.includes('story_scene'));
@@ -63,6 +63,7 @@ test('Gemini uses the shared exact action enums and the new prompt version', asy
   equal(story.required.includes('characters'), true);
   equal(config.maxOutputTokens, 8192);
   equal(body.systemInstruction.parts[0].text.includes('exact enum value'), true);
+  equal(body.systemInstruction.parts[0].text.includes('one visible action or change'), true);
   equal(body.systemInstruction.parts[0].text.includes('8 to 10 for 90 seconds'), true);
 });
 

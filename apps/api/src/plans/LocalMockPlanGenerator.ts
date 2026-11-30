@@ -23,7 +23,7 @@ function makeScenes(input: PlanGenerationInput, scriptParts: string[], visuals: 
 export class LocalMockPlanGenerator implements PlanGenerator {
   readonly provider = 'local-mock';
   readonly modelId = 'deterministic-plan-v1';
-  readonly promptVersion = 'mock-plan-v3';
+  readonly promptVersion = 'mock-plan-v4';
 
   async generate(input: PlanGenerationInput) {
     const text = input.description.toLowerCase();
@@ -43,7 +43,7 @@ export class LocalMockPlanGenerator implements PlanGenerator {
         { type: 'story_scene', title: 'Pip and the thirsty garden', environment: 'garden', action: 'think', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'worried' }] },
         { type: 'story_scene', title: 'A little pot of water', environment: 'garden', action: 'discover', prop: 'pot', characters: [{ type: 'child', name: 'Pip', emotion: 'curious' }] },
         { type: 'story_scene', title: 'Across the garden', environment: 'garden', action: 'walk', prop: 'pot', characters: [{ type: 'child', name: 'Pip', emotion: 'brave' }] },
-        { type: 'story_scene', title: 'A drink for every flower', environment: 'garden', action: 'help', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'kind' }] },
+        { type: 'story_scene', title: 'A drink for every flower', environment: 'garden', action: 'pour', prop: 'pot', characters: [{ type: 'child', name: 'Pip', emotion: 'kind' }] },
         { type: 'story_scene', title: 'The garden wakes up', environment: 'garden', action: 'grow', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'happy' }] },
         { type: 'story_scene', title: 'Little things can bloom', environment: 'garden', action: 'celebrate', prop: 'flower', characters: [{ type: 'child', name: 'Pip', emotion: 'happy' }] },
       ]), usage: { inputTokens: null, outputTokens: null } };
