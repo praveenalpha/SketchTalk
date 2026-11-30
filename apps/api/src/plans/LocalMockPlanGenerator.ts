@@ -6,8 +6,12 @@ function sceneDurations(target: number): number[] {
   return Array.from({ length: 6 }, (_, index) => base + (index < target % 6 ? 1 : 0));
 }
 
-function makeScenes(input: PlanGenerationInput, scriptParts: string[], visuals: PlanDraftInput['scenes'][number]['visual'][]): PlanDraftInput {
-  const durations = sceneDurations(input.targetDurationSeconds);
+function makeScenes(
+  input: PlanGenerationInput,
+  scriptParts: string[],
+  visuals: PlanDraftInput['scenes'][number]['visual'][],
+  durations = sceneDurations(input.targetDurationSeconds),
+): PlanDraftInput {
   const scenes = scriptParts.map((narrationText, index) => ({
     sceneId: `scene-${String(index + 1).padStart(2, '0')}`,
     order: index + 1,
@@ -22,7 +26,7 @@ function makeScenes(input: PlanGenerationInput, scriptParts: string[], visuals: 
 export class LocalMockPlanGenerator implements PlanGenerator {
   readonly provider = 'local-mock';
   readonly modelId = 'deterministic-plan-v1';
-  readonly promptVersion = 'mock-plan-v1';
+  readonly promptVersion = 'mock-plan-v2';
 
   async generate(input: PlanGenerationInput) {
     const text = input.description.toLowerCase();
@@ -64,21 +68,21 @@ export class LocalMockPlanGenerator implements PlanGenerator {
     }
     if (/crow|pebble|water pot|thirsty bird/u.test(text)) {
       const parts = [
-        'On a hot afternoon, a thirsty crow finds a pot with a little water at the bottom.',
-        'The crow stretches its beak, but the water is too low to reach.',
-        'Then the clever crow notices small pebbles scattered nearby.',
-        'One by one, the crow drops pebbles into the pot and the water slowly rises.',
-        'At last, the crow can reach the water and take a refreshing drink.',
-        'The crow flies away, reminding us to pause, look around, and try a clever idea.',
+        'A thirsty crow flies over dry fields, looking for water.',
+        'Under a tree, it spots a clay pot and lands.',
+        'The crow reaches down, but the water is too low.',
+        'Then it spots a pebble and picks it up.',
+        'Plop, plop, plop! Each pebble brings the water a little higher.',
+        'Now the crow can reach the water. It takes a long drink.',
       ];
       return { output: makeScenes(input, parts, [
-        { type: 'story_scene', title: 'The thirsty crow', environment: 'garden', action: 'search', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'worried' }] },
-        { type: 'story_scene', title: 'The water is too low', environment: 'garden', action: 'think', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'curious' }] },
-        { type: 'story_scene', title: 'A clever idea', environment: 'garden', action: 'discover', prop: 'pebble', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
-        { type: 'story_scene', title: 'Pebbles raise the water', environment: 'garden', action: 'pour', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'brave' }] },
-        { type: 'story_scene', title: 'A refreshing drink', environment: 'garden', action: 'celebrate', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
-        { type: 'story_scene', title: 'Think, then try', environment: 'forest', action: 'celebrate', prop: 'star', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
-      ]), usage: { inputTokens: null, outputTokens: null } };
+        { type: 'story_scene', title: 'Searching for water', environment: 'garden', action: 'fly', prop: 'none', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'worried' }] },
+        { type: 'story_scene', title: 'A clay pot', environment: 'garden', action: 'land', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'curious' }] },
+        { type: 'story_scene', title: 'The water is too low', environment: 'garden', action: 'reach', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'worried' }] },
+        { type: 'story_scene', title: 'A clever idea', environment: 'garden', action: 'pick_up', prop: 'pebble', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'curious' }] },
+        { type: 'story_scene', title: 'Pebbles raise the water', environment: 'garden', action: 'drop', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'brave' }] },
+        { type: 'story_scene', title: 'A refreshing drink', environment: 'garden', action: 'drink', prop: 'pot', characters: [{ type: 'crow', name: 'Clever Crow', emotion: 'happy' }] },
+      ], [4, 4, 5, 4, 8, 5].map((seconds) => seconds * input.targetDurationSeconds / 30)), usage: { inputTokens: null, outputTokens: null } };
     }
     if (/binary search|sorted array|sorted list/u.test(text)) {
       const parts = [

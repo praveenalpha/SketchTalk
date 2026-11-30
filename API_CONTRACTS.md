@@ -156,6 +156,8 @@ The shared runtime schema and types are exported by `@sketchtalk/contracts/revie
 
 The current scene schema is version 1 and is implemented in `@sketchtalk/contracts/scenePolicy`. Its visual discriminators are `title_card`, `concept_map`, `process_flow`, `array_search`, and `story_scene`. Titles are limited to 80 Unicode code points, subtitles to 160, and diagram labels to 48. Concept maps allow 2–8 uniquely identified nodes and 1–10 connections between existing nodes; process flows allow 2–6 steps and one active step index; array-search diagrams allow 2–12 text items, unique highlighted indexes, and up to three labeled pointers. A story scene accepts one or two named characters from the built-in character, emotion, environment, action, and prop allowlists. Unknown fields, out-of-range indexes, and unsupported visual types are rejected by the shared parser. Never accept raw HTML, JavaScript, CSS, SVG strings, shell commands, or arbitrary URLs as visuals.
 
+The actions `fly`, `land`, `reach`, `pick_up`, `drop`, and `drink` each require a single crow. Use `none` for flight, `pebble` for picking up, and `pot` for the other four actions. These actions extend scene schema version 1 without changing how existing scenes are validated.
+
 ### 4.4 Generation
 
 ```json

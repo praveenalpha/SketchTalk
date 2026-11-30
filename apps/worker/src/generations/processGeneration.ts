@@ -20,6 +20,7 @@ import { TtsProviderError, type TtsProvider } from '../narration/TtsProvider.js'
 import { createCaptionCues, toWebVtt } from './captions.js';
 import { getPrivateArtifactStorage } from './artifactStorage.js';
 import { renderScenePng } from './svgSceneRenderer.js';
+import { isCrowAction } from './crowStoryShots.js';
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
 if (!projectId) throw new Error('FIREBASE_PROJECT_ID is required by the generation worker.');
@@ -451,16 +452,18 @@ async function buildVideo(
   const concatInputs: string[] = [];
   const args: string[] = ['-hide_banner', '-loglevel', 'error'];
   for (let index = 0; index < scenes.length; index += 1) {
-    const frameCount = Math.max(2, Math.ceil(durations[index]! * sceneAnimationFrameRate));
-    if (frameCount > generationLimits.maxArtifactDurationSeconds * sceneAnimationFrameRate) throw new Error('render_duration_invalid');
+    const scene = scenes[index]!;
+    const fps = scene.visual.type === 'story_scene' && isCrowAction(scene.visual.action) ? outputFrameRate : sceneAnimationFrameRate;
+    const frameCount = Math.max(2, Math.ceil(durations[index]! * fps));
+    if (frameCount > generationLimits.maxArtifactDurationSeconds * fps) throw new Error('render_duration_invalid');
     const scenePrefix = `scene-${String(index + 1).padStart(2, '0')}`;
     for (let frame = 0; frame < frameCount; frame += 1) {
       const progress = frame / (frameCount - 1);
       const framePath = join(directory, `${scenePrefix}-${String(frame + 1).padStart(4, '0')}.png`);
-      await writeFile(framePath, renderScenePng(scenes[index]!, progress));
+      await writeFile(framePath, renderScenePng(scene, progress, frame / fps));
     }
     const scenePattern = join(directory, `${scenePrefix}-%04d.png`);
-    args.push('-framerate', String(sceneAnimationFrameRate), '-start_number', '1', '-i', scenePattern, '-i', audioPaths[index]!);
+    args.push('-framerate', String(fps), '-start_number', '1', '-i', scenePattern, '-i', audioPaths[index]!);
     filterParts.push(`[${index * 2}:v]fps=${outputFrameRate},setsar=1,format=yuv420p[v${index}]`);
     filterParts.push(`[${index * 2 + 1}:a]apad,atrim=duration=${durations[index]}[a${index}]`);
     concatInputs.push(`[v${index}][a${index}]`);

@@ -4,7 +4,10 @@ export declare const sceneVisualTypes: readonly ['title_card', 'concept_map', 'p
 export declare const storyEnvironmentIds: readonly ['forest', 'garden', 'pond', 'classroom', 'space'];
 export declare const storyCharacterIds: readonly ['squirrel', 'crow', 'firefly', 'child', 'robot'];
 export declare const storyEmotionIds: readonly ['curious', 'worried', 'happy', 'brave', 'kind'];
-export declare const storyActionIds: readonly ['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour'];
+export declare const crowActionIds: readonly ['fly', 'land', 'reach', 'pick_up', 'drop', 'drink'];
+export type CrowAction = (typeof crowActionIds)[number];
+export declare const crowActionProps: Readonly<Record<CrowAction, 'none' | 'pot' | 'pebble'>>;
+export declare const storyActionIds: readonly ['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour', ...typeof crowActionIds];
 export declare const storyPropIds: readonly ['none', 'acorn', 'pot', 'pebble', 'book', 'flower', 'star'];
 export type SceneVisualType = (typeof sceneVisualTypes)[number];
 

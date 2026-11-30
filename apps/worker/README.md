@@ -30,6 +30,8 @@ The R2 adapter checks per-object errors returned by `DeleteObjects`; a partial d
 
 The local fake mode renders validated SVG scenes to MP4, sampling motion at 12 fps and encoding at 24 fps. It sets `demoMode: true` and keeps files private under `generation-output/` (ignored by Git). Audio is silent by default. For a macOS development worker, add `GENERATION_LOCAL_NARRATION=macos` to `.env.worker.local` and restart `npm run dev:generation-worker`. New jobs use the Mac's Rishi voice for Indian English and Samantha for US English without a cloud TTS request. The worker measures each scene's narration before timing captions and embeds the audio in the downloaded MP4. Existing MP4s need a new generation to include narration.
 
+Crow story shots use a reusable layered character and sample at the full 24 fps. The six actions cover flight, landing on the pot, reaching for low water, picking up a pebble, dropping pebbles, and drinking. Plan a fresh thirsty crow draft to use these shots. Older plans with the original actions remain valid.
+
 ```sh
 npm run dev:generation-worker
 ```

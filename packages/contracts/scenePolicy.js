@@ -11,7 +11,9 @@ export const sceneVisualTypes = Object.freeze([
 export const storyEnvironmentIds = Object.freeze(['forest', 'garden', 'pond', 'classroom', 'space']);
 export const storyCharacterIds = Object.freeze(['squirrel', 'crow', 'firefly', 'child', 'robot']);
 export const storyEmotionIds = Object.freeze(['curious', 'worried', 'happy', 'brave', 'kind']);
-export const storyActionIds = Object.freeze(['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour']);
+export const crowActionIds = Object.freeze(['fly', 'land', 'reach', 'pick_up', 'drop', 'drink']);
+export const crowActionProps = Object.freeze({ fly: 'none', land: 'pot', reach: 'pot', pick_up: 'pebble', drop: 'pot', drink: 'pot' });
+export const storyActionIds = Object.freeze(['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour', ...crowActionIds]);
 export const storyPropIds = Object.freeze(['none', 'acorn', 'pot', 'pebble', 'book', 'flower', 'star']);
 
 export const sceneVisualLimits = Object.freeze({
@@ -182,6 +184,14 @@ function parseStoryScene(input) {
     if (!storyEmotionIds.includes(character.emotion)) throw new SceneSchemaError('Story emotion is unsupported.');
     return { type: character.type, name: text(character.name, 'character name', 24), emotion: character.emotion };
   });
+  if (crowActionIds.includes(input.action)) {
+    if (characters.length !== 1 || characters[0].type !== 'crow') {
+      throw new SceneSchemaError('This action requires a single crow.');
+    }
+    if (input.prop !== crowActionProps[input.action]) {
+      throw new SceneSchemaError('This crow action requires its matching prop.');
+    }
+  }
   return { type: 'story_scene', title, environment: input.environment, action: input.action, prop: input.prop, characters };
 }
 

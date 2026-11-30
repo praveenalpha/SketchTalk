@@ -1,6 +1,8 @@
 import { Resvg } from '@resvg/resvg-js';
 import { parseSceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import type { PlanScene, SceneVisual, StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
+import { renderCrowRig } from './crowRig.js';
+import { isCrowAction, renderCrowStoryShot } from './crowStoryShots.js';
 
 const width = 1280;
 const height = 720;
@@ -54,15 +56,18 @@ function storyCharacter(character: StorySceneVisual['characters'][number], index
   const entrance = (1 - easeOut(progress / 0.3)) * 105;
   const x = 640 + side * (220 - centerPull + walk + entrance);
   const y = 382 - bounce;
+  const revealAmount = reveal(progress, index * 0.12, 0.24);
+  if (character.type === 'crow') {
+    const rig = renderCrowRig({ x, y, scale: .95, headAngle: Math.sin(progress * Math.PI * 2) * 12, gaze: .65, mood: character.emotion });
+    return `<g opacity="${revealAmount}">${rig}${svgText(character.name, x, y + 125, 22, '#27344d', 750)}</g>`;
+  }
   const happy = ['happy', 'kind', 'brave'].includes(character.emotion);
   const face = `<ellipse cx="-12" cy="-5" rx="7" ry="9" fill="#fffaf0"/><ellipse cx="12" cy="-5" rx="7" ry="9" fill="#fffaf0"/><circle cx="-12" cy="-4" r="3.5" fill="#26334d"/><circle cx="12" cy="-4" r="3.5" fill="#26334d"/><path d="${happy ? 'M-11 12Q0 24 11 12' : character.emotion === 'worried' ? 'M-10 19Q0 10 10 19' : 'M-8 15H8'}" fill="none" stroke="#714b52" stroke-width="4" stroke-linecap="round"/>`;
   let body: string;
   if (character.type === 'firefly') body = `<circle cx="0" cy="10" r="62" fill="#fbe879" opacity=".24"/><ellipse cx="-35" cy="-2" rx="26" ry="15" fill="#fff" opacity=".72"/><ellipse cx="35" cy="-2" rx="26" ry="15" fill="#fff" opacity=".72"/><ellipse cx="0" cy="16" rx="30" ry="43" fill="#55bb88" stroke="#35825f" stroke-width="5"/><circle cx="0" cy="-22" r="29" fill="#ffd774" stroke="#d29a42" stroke-width="5"/><path d="M-10-48Q-22-70-30-64M10-48Q22-70 30-64" fill="none" stroke="#684e73" stroke-width="4" stroke-linecap="round"/>${face}`;
   else if (character.type === 'squirrel') body = `<ellipse cx="-48" cy="25" rx="40" ry="52" fill="#cf814b" stroke="#96562f" stroke-width="6"/><path d="M-67 30Q-72-8-45-9Q-24-6-34 20Q-44 43-60 53" fill="none" stroke="#f3c08a" stroke-width="9"/><ellipse cx="0" cy="32" rx="34" ry="49" fill="#d98b51" stroke="#96562f" stroke-width="5"/><circle cx="0" cy="-20" r="37" fill="#e29a5f" stroke="#96562f" stroke-width="5"/><path d="M-28-42L-21-71-4-48M9-48L27-70 31-35" fill="#d98b51" stroke="#96562f" stroke-width="5"/><ellipse cx="0" cy="-6" rx="22" ry="16" fill="#ffe0b6"/>${face}`;
-  else if (character.type === 'crow') body = `<ellipse cx="0" cy="23" rx="41" ry="55" fill="#39445f" stroke="#252c40" stroke-width="5"/><path d="M-28 9Q-65 15-48 55Q-20 49-10 29" fill="#53617c"/><circle cx="0" cy="-20" r="35" fill="#46516b" stroke="#252c40" stroke-width="5"/><path d="M30-19L64-7 30 2Z" fill="#f3a84e" stroke="#b77a38" stroke-width="4"/><path d="M-12 74L-16 89M12 74L16 89M-16 89L-25 91M16 89L25 91" fill="none" stroke="#e8a44a" stroke-width="5" stroke-linecap="round"/>${face}`;
   else if (character.type === 'child') body = `<rect x="-34" y="4" width="68" height="78" rx="26" fill="#73a7e7" stroke="#5079b0" stroke-width="5"/><path d="M-28 15L-55 39M28 15L55 39M-18 76L-25 99M18 76L25 99" stroke="#d78e6b" stroke-width="12" stroke-linecap="round"/><circle cx="0" cy="-27" r="36" fill="#f1ba91" stroke="#bd805e" stroke-width="5"/><path d="M-35-31Q-28-75 8-63Q33-57 34-26Q12-42-8-37Q-20-33-35-31Z" fill="#563c42"/>${face}`;
   else body = `<rect x="-42" y="-48" width="84" height="100" rx="24" fill="#77cbd0" stroke="#428c9a" stroke-width="6"/><rect x="-29" y="-31" width="58" height="40" rx="14" fill="#f5fcff"/><circle cx="-13" cy="-11" r="5" fill="#293b56"/><circle cx="13" cy="-11" r="5" fill="#293b56"/><path d="M-11 2H11" stroke="#418998" stroke-width="4" stroke-linecap="round"/><path d="M0-48V-66M-8-66H8" stroke="#428c9a" stroke-width="5" stroke-linecap="round"/><path d="M-32 52L-44 75M32 52L44 75" stroke="#428c9a" stroke-width="9" stroke-linecap="round"/>`;
-  const revealAmount = reveal(progress, index * 0.12, 0.24);
   return `<g opacity="${revealAmount}" transform="translate(${x} ${y + (1 - revealAmount) * 34})">${body}${svgText(character.name, 0, 125, 22, '#27344d', 750)}</g>`;
 }
 
@@ -83,8 +88,7 @@ function storyScene(visual: StorySceneVisual, progress: number): string {
   return `<defs><linearGradient id="storybg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${colors[0]}"/><stop offset="100%" stop-color="${colors[1]}"/></linearGradient></defs><rect x="80" y="52" width="1120" height="568" rx="36" fill="url(#storybg)"/>${stars}${hill}<path d="M170 528Q400 503 570 540T930 530" fill="none" stroke="#bee7d1" stroke-width="9" stroke-linecap="round" opacity=".65"/>${storyTitle}${storyProp(visual, progress)}${visual.characters.map((character, index) => storyCharacter(character, index, visual, progress)).join('')}${celestial}`;
 }
 
-function renderVisual(visual: SceneVisual, progress: number): string {
-  const parsed = parseSceneVisual(visual);
+function renderVisual(parsed: SceneVisual, progress: number): string {
   if (parsed.type === 'story_scene') return storyScene(parsed, progress);
   if (parsed.type === 'title_card') {
     const titleLines = wrapText(parsed.title, 24);
@@ -147,21 +151,26 @@ function renderVisual(visual: SceneVisual, progress: number): string {
   return '';
 }
 
-export function renderSceneSvg(scene: PlanScene, progress = 1): string {
-  const titleLines = wrapText(scene.visual.title, 30);
-  const title = scene.visual.type === 'title_card' ? ''
-    : titleLines.map((line, index) => svgText(line, 640, 100 + index * 43, 33, '#14234b', 750)).join('');
+export function renderSceneSvg(scene: PlanScene, progress = 1, elapsedSeconds = progress * scene.durationSeconds): string {
+  const visual = parseSceneVisual(scene.visual);
   const sceneProgress = clamp01(progress);
-  const story = scene.visual.type === 'story_scene';
+  if (visual.type === 'story_scene' && isCrowAction(visual.action)) {
+    const shot = renderCrowStoryShot(visual.action, visual, sceneProgress, elapsedSeconds);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${shot}</svg>`;
+  }
+  const titleLines = wrapText(visual.title, 30);
+  const title = visual.type === 'title_card' || visual.type === 'story_scene' ? ''
+    : titleLines.map((line, index) => svgText(line, 640, 100 + index * 43, 33, '#14234b', 750)).join('');
+  const story = visual.type === 'story_scene';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f8fbff"/><stop offset="100%" stop-color="#eaf0ff"/></linearGradient><filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#223c76" flood-opacity=".13"/></filter></defs>
     <rect width="1280" height="720" fill="url(#bg)"/><circle cx="${1120 + Math.sin(sceneProgress * Math.PI * 2) * 12}" cy="90" r="95" fill="#f7d8fb" opacity=".65"/><circle cx="150" cy="620" r="120" fill="#c7f5e7" opacity=".5"/>
     ${story ? '' : '<g filter="url(#shadow)"><rect x="80" y="52" width="1120" height="568" rx="36" fill="#fff" opacity=".94"/></g>'}
-    ${title}<g>${renderVisual(scene.visual, sceneProgress)}</g>
+    ${title}<g>${renderVisual(visual, sceneProgress)}</g>
     <text x="1120" y="695" text-anchor="end" font-family="DejaVu Sans, sans-serif" font-size="13" fill="#7180a2">SKETCHTALK · LOCAL DEMO</text>
   </svg>`;
 }
 
-export function renderScenePng(scene: PlanScene, progress = 1): Uint8Array {
-  return new Resvg(renderSceneSvg(scene, progress), { fitTo: { mode: 'width', value: width }, background: '#ffffff' }).render().asPng();
+export function renderScenePng(scene: PlanScene, progress = 1, elapsedSeconds?: number): Uint8Array {
+  return new Resvg(renderSceneSvg(scene, progress, elapsedSeconds), { fitTo: { mode: 'width', value: width }, background: '#ffffff' }).render().asPng();
 }

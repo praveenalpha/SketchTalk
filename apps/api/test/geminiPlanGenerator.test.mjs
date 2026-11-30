@@ -1,7 +1,7 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { parsePlanDraft } from '@sketchtalk/contracts/planPolicy';
-import { storyActionIds } from '@sketchtalk/contracts/scenePolicy';
+import { crowActionIds, crowActionProps, storyActionIds } from '@sketchtalk/contracts/scenePolicy';
 import { GeminiPlanGenerator } from '../src/plans/GeminiPlanGenerator.ts';
 
 const storyVisual = {
@@ -53,11 +53,12 @@ test('Gemini action phrases keep their leading action', async (t) => {
 });
 
 test('Gemini uses the shared exact action enums and the new prompt version', async (t) => {
-  const visuals = storyActionIds.map((action) => ({ ...storyVisual, action }));
+  const actions = storyActionIds.filter((action) => !Object.hasOwn(crowActionProps, action));
+  const visuals = actions.map((action) => ({ ...storyVisual, action }));
   const { generator, output, body } = await generateFromVisuals(t, visuals, 90);
   const plan = parsePlanDraft(output, 90);
-  deepEqual(plan.scenes.map((scene) => scene.visual.action), storyActionIds);
-  equal(generator.promptVersion, 'scene-plan-v2');
+  deepEqual(plan.scenes.map((scene) => scene.visual.action), actions);
+  equal(generator.promptVersion, 'scene-plan-v3');
   const config = body.generationConfig;
   deepEqual(config.responseSchema.properties.scenes.items.properties.visual.properties.action.enum, storyActionIds);
   equal(config.responseSchema.properties.scenes.maxItems, 10);
@@ -65,10 +66,23 @@ test('Gemini uses the shared exact action enums and the new prompt version', asy
   equal(body.systemInstruction.parts[0].text.includes('exact enum value'), true);
 });
 
+test('Gemini crow storyboard uses the matching prop and motion for every shot', async (t) => {
+  const visuals = crowActionIds.map((action) => ({
+    ...storyVisual,
+    action: action === 'pick_up' ? 'Picks up a pebble' : action,
+    prop: crowActionProps[action],
+    characters: [{ type: 'crow', name: 'Crow', emotion: 'curious' }],
+  }));
+  const { output } = await generateFromVisuals(t, visuals);
+  deepEqual(parsePlanDraft(output, 30).scenes.map((scene) => scene.visual.action), crowActionIds);
+});
+
 test('unsupported and missing story values reach the strict plan validator', async (t) => {
   const cases = [
-    [{ action: 'fly' }, /Story action is unsupported/u],
-    [{ action: 'fly to help the flowers' }, /Story action is unsupported/u],
+    [{ action: 'hover' }, /Story action is unsupported/u],
+    [{ action: 'hover to help the flowers' }, /Story action is unsupported/u],
+    [{ action: 'fly', prop: 'none' }, /requires a single crow/u],
+    [{ action: 'drop', characters: [{ type: 'crow', name: 'Crow', emotion: 'curious' }] }, /requires its matching prop/u],
     [{ action: 'being helpful' }, /Story action is unsupported/u],
     [{ action: undefined }, /Story action is unsupported/u],
     [{ prop: 'twig' }, /Story prop is unsupported/u],

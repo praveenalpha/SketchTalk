@@ -62,6 +62,8 @@ const systemInstruction = [
   'Return only JSON matching the response schema. Use 4 to 6 scenes for a 30-second video, 6 to 8 for 60 seconds, and 8 to 10 for 90 seconds. Make integer scene durations total the requested target duration. Keep narration, captions, titles, and visual fields concise; omit irrelevant visual fields.',
   'Use only title_card, concept_map, process_flow, array_search, or story_scene visuals and only their relevant fields. Use story_scene for narrative moments, with one or two characters and allowlisted environment, action, prop, character type, and emotion values; always include environment, action, prop, and characters. Use diagram visuals for technical explanations.',
   'Use the exact enum value for each story field. If a story action cannot be rendered, show a nearby moment that fits a supported action and keep the narration consistent with what is shown.',
+  'The actions fly, land, reach, pick_up, drop, and drink are only for scenes with exactly one crow. For fly use prop none. For pick_up use pebble. For land, reach, drop, and drink use pot. The land shot ends on the rim, reach shows water too low, drop shows three pebbles raising the water, and drink starts with enough water to drink.',
+  'For the thirsty crow fable, show the same crow flying, landing on a pot, reaching for low water, picking up a pebble, dropping pebbles, and drinking, in that order. For a 30-second crow fable use these six story scenes for 4, 4, 5, 4, 8, and 5 seconds respectively. Avoid title cards for these beats.',
   'Do not return HTML, CSS, JavaScript, SVG, URLs, images, or executable code.',
   'Keep narration faithful to the description. Do not invent citations or claim facts were verified.',
   'Use 130 spoken words per minute as a rough pacing target. Captions should be concise and readable.',
@@ -110,6 +112,12 @@ const storyActionPhrases: ReadonlyArray<readonly [RegExp, StorySceneVisual['acti
   [/^(?:grow|grows|grew|growing)\b/u, 'grow'],
   [/^search(?:es|ed|ing)?\b/u, 'search'],
   [/^pour(?:s|ed|ing)?\b/u, 'pour'],
+  [/^(?:fly|flies|flew|flying)\b/u, 'fly'],
+  [/^land(?:s|ed|ing)?\b/u, 'land'],
+  [/^reach(?:es|ed|ing)?\b/u, 'reach'],
+  [/^pick(?:s|ed|ing)?\s+up\b/u, 'pick_up'],
+  [/^drop(?:s|ped|ping)?\b/u, 'drop'],
+  [/^(?:drink|drinks|drank|drinking)\b/u, 'drink'],
 ];
 
 function normalizeStoryAction(value: unknown): unknown {
@@ -150,7 +158,7 @@ function normalizePlanOutput(value: unknown): unknown {
 export class GeminiPlanGenerator implements PlanGenerator {
   readonly provider = 'google-gemini';
   readonly modelId: string;
-  readonly promptVersion = 'scene-plan-v2';
+  readonly promptVersion = 'scene-plan-v3';
 
   constructor(private readonly apiKey: string, modelId = 'gemini-3.5-flash-lite') {
     this.modelId = modelId;
