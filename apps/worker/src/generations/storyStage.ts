@@ -21,6 +21,19 @@ export function blink(time: number, offset = 0): number {
 
 type Environment = StorySceneVisual['environment'];
 
+const canyonSky = `<defs><linearGradient id="canyon-sky" x2="0" y2="1"><stop stop-color="#8fced4"/><stop offset="1" stop-color="#fff0ca"/></linearGradient>
+<linearGradient id="canyon-rock" x2="0" y2="1"><stop stop-color="#d79373"/><stop offset="1" stop-color="#a76d70"/></linearGradient></defs>
+<rect width="1280" height="720" fill="url(#canyon-sky)"/>
+<circle cx="1035" cy="143" r="66" fill="#ffe6a4"/><path d="M48 133q34-26 61-9q41-40 92 13H48Zm722 55q32-36 66-14q40-27 87 14Z" fill="#fff2d7" opacity=".76"/>
+<path d="M0 405Q194 237 376 383Q556 234 711 384Q875 272 1048 375Q1164 260 1280 355V720H0Z" fill="#9fb2a4"/>
+<path d="M470 462L563 414L633 433L680 387L759 400L815 455L885 390L970 413L1053 506V720H470Z" fill="#c09288"/>
+<path d="M511 548Q642 501 740 550T885 543L900 720H538Z" fill="#81aaa9"/><path d="M688 692q56-23 108-8m-129 24q70-9 116 5" stroke="#c0d7bd" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M0 465Q217 423 442 465L566 496L531 590L583 720H0Zm1280 8Q1058 433 922 463L904 498L923 590L856 720H1280Z" fill="url(#canyon-rock)" stroke="#976773" stroke-width="5"/>
+<path d="M0 456Q181 426 366 449Q461 447 568 488L560 506Q459 484 362 483Q155 482 0 491Zm1280 1Q1082 431 923 455L904 489L914 505Q1095 466 1280 493Z" fill="#b9b279"/>
+<path d="M0 533q218-27 388-14l155 23M0 594q257-34 529 0M930 546q168-40 350-8M919 600q175-30 361-15" stroke="#e5a785" stroke-width="7" fill="none" opacity=".65"/>
+<path d="M61 461q-16-27-40-33q39 0 51 14q10-28 30-35q-9 24-6 42m286 6q-17-20-43-20q24-13 47 5m714 17q16-37 48-48q-14 20-18 41q24-17 55-9" fill="#729173"/>
+<path d="M118 492q12 22 25 24m120-24 31 8m877 6 22-10" stroke="#935f67" stroke-width="5" fill="none" opacity=".6" stroke-linecap="round"/>`;
+
 const daylight: Record<'garden' | 'forest' | 'pond', readonly string[]> = {
   garden: ['#a1d9d2', '#e5edc4', '#9fb79c', '#859b78', '#edc288', '#e8ae7f'],
   forest: ['#93c8b6', '#e3ebbd', '#87ad95', '#688e77', '#c7bb89', '#a6ad7b'],
@@ -38,6 +51,7 @@ export function stageDepth(x: number, y: number, width: number, opacity = .18): 
 
 /** The action reads at the same ground height across sets and in a tighter camera shot. */
 export function storyStage(environment: Environment, drift = 0, night = false): string {
+  if (environment === 'canyon') return canyonSky;
   if (environment === 'classroom') {
     return `<rect width="1280" height="720" fill="#ffeccf"/><path d="M0 483H1280V720H0Z" fill="#e1b07e"/>
     <path d="M0 483H1280M0 565H1280M0 667H1280M227 484L130 720M617 484L617 720M1007 484L1110 720" fill="none" stroke="#bd8b69" stroke-width="6" opacity=".5"/>

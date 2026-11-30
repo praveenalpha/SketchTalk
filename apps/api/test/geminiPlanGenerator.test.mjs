@@ -1,7 +1,7 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { parsePlanDraft } from '@sketchtalk/contracts/planPolicy';
-import { crowActionIds, crowActionProps, storyActionIds } from '@sketchtalk/contracts/scenePolicy';
+import { crowActionIds, crowActionProps, elephantActionIds, elephantActionProps, storyActionIds } from '@sketchtalk/contracts/scenePolicy';
 import { GeminiPlanGenerator } from '../src/plans/GeminiPlanGenerator.ts';
 import { LocalMockPlanGenerator } from '../src/plans/LocalMockPlanGenerator.ts';
 import { isCrowFable } from '../src/plans/crowFablePlan.ts';
@@ -50,12 +50,12 @@ test('Gemini action phrases keep their leading action', async (t) => {
 });
 
 test('Gemini uses the shared exact action enums and the new prompt version', async (t) => {
-  const actions = storyActionIds.filter((action) => !Object.hasOwn(crowActionProps, action));
+  const actions = storyActionIds.filter((action) => !Object.hasOwn(crowActionProps, action) && !Object.hasOwn(elephantActionProps, action));
   const visuals = actions.map((action) => ({ ...storyVisual, action }));
   const { generator, output, body } = await generateFromVisuals(t, visuals, 90);
   const plan = parsePlanDraft(output, 90);
   deepEqual(plan.scenes.map((scene) => scene.visual.action), actions);
-  equal(generator.promptVersion, 'scene-plan-v5');
+  equal(generator.promptVersion, 'scene-plan-v6');
   const config = body.generationConfig;
   const story = config.responseSchema.properties.scenes.items.properties.visual.anyOf
     .find(({ properties }) => properties.type.enum.includes('story_scene'));
@@ -97,6 +97,21 @@ test('incomplete crow narration uses the built-in fable script', async (t) => {
   const { output } = await generateFromResponse(t, { scenes: [{ narrationText: 'An incomplete response.' }] }, description);
   const mock = await new LocalMockPlanGenerator().generate({ description, targetDurationSeconds: 30 });
   deepEqual(output, mock.output);
+});
+
+test('The Heavy Lift keeps its elephant and five animated beats with either planner', async (t) => {
+  const description = 'An elephant tries balloons and wings to fly, then uses his trunk to build a bridge over a canyon.';
+  const scenes = elephantActionIds.map((action) => ({ narrationText: `Narration for ${action}.`, captionText: action }));
+  const { output, body } = await generateFromResponse(t, { scenes }, description);
+  const mock = await new LocalMockPlanGenerator().generate({ description, targetDurationSeconds: 30 });
+  const plan = parsePlanDraft(output, 30);
+  deepEqual(plan.scenes.map(({ visual }) => visual), mock.output.scenes.map(({ visual }) => visual));
+  deepEqual(plan.scenes.map(({ durationSeconds }) => durationSeconds), [5, 5, 5, 8, 7]);
+  deepEqual(plan.scenes.map(({ visual }) => visual.characters[0].type), Array(5).fill('elephant'));
+  deepEqual(plan.scenes.map(({ visual }) => visual.prop), elephantActionIds.map((action) => elephantActionProps[action]));
+  equal(body.generationConfig.responseSchema.properties.scenes.maxItems, 5);
+  plan.scenes[3].visual.characters[0].type = 'child';
+  throws(() => parsePlanDraft({ scriptText: plan.scriptText, scenes: plan.scenes }, 30), /lead elephant/u);
 });
 
 test('an unrelated owl story stays on the general planner', async (t) => {

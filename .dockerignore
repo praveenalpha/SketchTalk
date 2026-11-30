@@ -2,6 +2,7 @@ node_modules
 **/node_modules
 **/dist
 .git
+.local-tools
 .env*
 !.env.example
 !.env.*.example

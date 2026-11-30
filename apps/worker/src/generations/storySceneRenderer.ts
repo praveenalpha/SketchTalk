@@ -1,4 +1,5 @@
 import type { StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
+import { renderElephant } from './elephantRig.js';
 import { renderCrowRig } from './crowRig.js';
 import { blink, clampUnit, ease, mix, pulse, stageDepth, storyStage } from './storyStage.js';
 
@@ -87,6 +88,12 @@ function characterArt(character: Character, pose: Motion, position: Point, scale
     return facing === 1 ? art : `<g transform="translate(${position.x * 2} 0) scale(-1 1)">${art}</g>`;
   }
 
+  if (character.type === 'elephant') {
+    const art = renderElephant({ ...position, y: position.y + 32, scale: scale * .85, tilt: pose.tilt, trunkX: 167 + pose.gesture * 17,
+      trunkY: 62 - pose.gesture * 94, ear: pose.gesture * -23, step: pose.step, blink: close,
+      smile: character.emotion === 'happy' || character.emotion === 'kind' });
+    return facing === 1 ? art : `<g transform="translate(${position.x * 2} 0) scale(-1 1)">${art}</g>`;
+  }
   let body: string;
   if (character.type === 'firefly') {
     const wing = Math.sin(time * 24) * 31;
@@ -130,6 +137,10 @@ function characterArt(character: Character, pose: Motion, position: Point, scale
 function propArt(prop: StorySceneVisual['prop'], x: number, y: number, scale: number, angle = 0): string {
   const art = {
     none: '',
+    balloons: '<path d="M-21-22q13 44 21 56M19-28Q22 1 0 34" fill="none" stroke="#7a5d70" stroke-width="4"/><ellipse cx="-22" cy="-44" rx="24" ry="28" fill="#e691a4"/><ellipse cx="20" cy="-53" rx="24" ry="27" fill="#79c5bd"/>',
+    wings: '<path d="M0 19Q-27-44-71-51q4 40 24 53Q-23 21 0 19Zm0 0q26-64 71-70Q65-8 47 2Q24 21 0 19Z" fill="#fff3d2" stroke="#a4746b" stroke-width="5"/>',
+    log: '<path d="M-52-13H53Q74 0 53 14H-52Z" fill="#ac775a" stroke="#744e52" stroke-width="5"/><ellipse cx="-52" rx="12" ry="13" fill="#e3b484" stroke="#744e52" stroke-width="4"/>',
+    bridge: '<path d="M-58 23V-32M58 23V-32M-59-15Q0 12 59-15M-70 21H70" fill="none" stroke="#976250" stroke-width="8" stroke-linecap="round"/>',
     acorn: '<path d="M-28 3Q-26 34 0 40Q26 34 28 3Z" fill="#b97748" stroke="#885442" stroke-width="4"/><path d="M-34 2Q-25-21 0-18Q28-20 35 2Q0 15-34 2ZM0-18q6-10 3-15" fill="#895b50" stroke="#624649" stroke-width="5"/>',
     pot: '<path d="M-42-20Q-39 39 0 41Q39 39 42-20Z" fill="#bb765e" stroke="#875663" stroke-width="5"/><ellipse cy="-19" rx="43" ry="11" fill="#855b65"/><path d="M-33-17q29-14 63-1" fill="none" stroke="#9cdbca" stroke-width="5"/><path d="M-40-17Q0 3 40-17M-33 15Q0 28 34 15" fill="none" stroke="#e4a07c" stroke-width="6" stroke-linecap="round"/>',
     pebble: '<path d="M-30 12Q-34-8-13-15Q13-25 28-8Q47 15 19 22Q-13 29-30 12Z" fill="#a592a9" stroke="#796778" stroke-width="4"/><path d="M-19-5q15-9 27-7" fill="none" stroke="#d8c6d1" stroke-width="4"/>',
@@ -172,7 +183,7 @@ function accents(x: number, y: number, activity: number): string {
   <path d="M${x - 104} ${y - 47}l-12-10m20-9-6-17M${x + 89} ${y - 65}l11-14m6 35 16-6"/></g>`;
 }
 
-export function renderStoryScene(visual: StorySceneVisual, progress: number, time: number): string {
+export function renderStoryScene(visual: StorySceneVisual, progress: number, time: number): { stage: string; action: string } {
   const night = visual.environment !== 'classroom' && visual.characters.some(({ type }) => type === 'firefly');
   const pose = motion(visual.action, progress, time);
   const walking = visual.action === 'walk';
@@ -192,8 +203,9 @@ export function renderStoryScene(visual: StorySceneVisual, progress: number, tim
   const x = focus && visual.characters.length === 1 ? focus.x : 640;
   const y = focus?.y ?? 410;
   const zoom = walking ? 1 : (focus?.zoom ?? 1) + ease(progress, .04, .92) * .035;
-  return `<g transform="translate(${x} ${y}) scale(${zoom}) translate(${-x} ${-y})">
-    ${storyStage(visual.environment, walking ? progress * 71 : 0, night)}
-    ${characters}${actionProp(visual, pose, lead, progress, time)}
-    </g>`;
+  const frame = (layer: string) => `<g transform="translate(${x} ${y}) scale(${zoom}) translate(${-x} ${-y})">${layer}</g>`;
+  return {
+    stage: frame(storyStage(visual.environment, walking ? progress * 71 : 0, night)),
+    action: frame(characters + actionProp(visual, pose, lead, progress, time)),
+  };
 }

@@ -8,13 +8,15 @@ export const sceneVisualTypes = Object.freeze([
   'story_scene',
 ]);
 
-export const storyEnvironmentIds = Object.freeze(['forest', 'garden', 'pond', 'classroom', 'space']);
-export const storyCharacterIds = Object.freeze(['squirrel', 'crow', 'firefly', 'child', 'robot']);
+export const storyEnvironmentIds = Object.freeze(['forest', 'garden', 'pond', 'classroom', 'space', 'canyon']);
+export const storyCharacterIds = Object.freeze(['squirrel', 'crow', 'firefly', 'child', 'robot', 'elephant']);
 export const storyEmotionIds = Object.freeze(['curious', 'worried', 'happy', 'brave', 'kind']);
 export const crowActionIds = Object.freeze(['fly', 'land', 'reach', 'pick_up', 'drop', 'drink']);
 export const crowActionProps = Object.freeze({ fly: 'none', land: 'pot', reach: 'pot', pick_up: 'pebble', drop: 'pot', drink: 'pot' });
-export const storyActionIds = Object.freeze(['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour', ...crowActionIds]);
-export const storyPropIds = Object.freeze(['none', 'acorn', 'pot', 'pebble', 'book', 'flower', 'star']);
+export const elephantActionIds = Object.freeze(['try_balloons', 'try_wings', 'notice_canyon', 'lift_log', 'cross_bridge']);
+export const elephantActionProps = Object.freeze({ try_balloons: 'balloons', try_wings: 'wings', notice_canyon: 'none', lift_log: 'log', cross_bridge: 'bridge' });
+export const storyActionIds = Object.freeze(['meet', 'think', 'walk', 'help', 'discover', 'celebrate', 'share', 'grow', 'search', 'pour', ...crowActionIds, ...elephantActionIds]);
+export const storyPropIds = Object.freeze(['none', 'acorn', 'pot', 'pebble', 'book', 'flower', 'star', 'balloons', 'wings', 'log', 'bridge']);
 
 export const sceneVisualLimits = Object.freeze({
   titleCodePoints: 80,
@@ -190,6 +192,11 @@ function parseStoryScene(input) {
     }
     if (input.prop !== crowActionProps[input.action]) {
       throw new SceneSchemaError('This crow action requires its matching prop.');
+    }
+  }
+  if (elephantActionIds.includes(input.action)) {
+    if (characters[0].type !== 'elephant' || input.environment !== 'canyon' || input.prop !== elephantActionProps[input.action]) {
+      throw new SceneSchemaError('This shot requires a lead elephant, the canyon setting, and its matching object.');
     }
   }
   return { type: 'story_scene', title, environment: input.environment, action: input.action, prop: input.prop, characters };

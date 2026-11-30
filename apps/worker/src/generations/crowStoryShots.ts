@@ -1,6 +1,6 @@
 import { crowActionIds, type CrowAction, type StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import { crowBeakTip, renderCrowRig, type CrowPose } from './crowRig.js';
-import { blink, clampUnit, ease, mix, pulse, stageDepth, storyStage } from './storyStage.js';
+import { blink, clampUnit, ease, mix, pulse, stageDepth } from './storyStage.js';
 
 export function isCrowAction(action: StorySceneVisual['action']): action is CrowAction {
   return crowActionIds.some((candidate) => candidate === action);
@@ -106,8 +106,7 @@ function dropShot(progress: number, time: number, mood: CrowPose['mood']): strin
 /** The approved story plan selects a shot. Every track is drawn locally and bound to that scene's duration. */
 export function renderCrowStoryShot(action: CrowAction, visual: StorySceneVisual, progress: number, time: number): string {
   const mood = visual.characters[0]?.emotion;
-  const background = storyStage(visual.environment, action === 'fly' ? progress * 65 : 0);
-  if (action === 'fly') return background + renderCrowRig({ ...flight(time, progress), mood });
+  if (action === 'fly') return renderCrowRig({ ...flight(time, progress), mood });
   if (action === 'land') {
     const approach = ease(progress, 0, .67);
     const settle = pulse(progress, .64, .73, .76, .93);
@@ -117,7 +116,7 @@ export function renderCrowStoryShot(action: CrowAction, visual: StorySceneVisual
       wingAngle: Math.sin(time * Math.PI * 5) * 50 * (1 - approach) - settle * 26,
       tuckedFeet: 1 - ease(progress, .39, .67), headAngle: (1 - approach) * 18, blink: blink(time), mood,
     };
-    return background + pot(lowWater, 0, false) + renderCrowRig(pose);
+    return pot(lowWater, 0, false) + renderCrowRig(pose);
   }
   if (action === 'pick_up') {
     const scoop = pulse(progress, .11, .47, .53, .91);
@@ -127,10 +126,10 @@ export function renderCrowStoryShot(action: CrowAction, visual: StorySceneVisual
     const tip = crowBeakTip(pose);
     const ground = crowBeakTip({ ...pose, tilt: 11, headAngle: 55, reachX: 32, reachY: 42 });
     const held = progress >= .47;
-    return background + stageDepth(404, 579, 123) + pebble(ground.x + 43, ground.y + 13) + pebble(ground.x + 84, ground.y - 6, .73)
+    return stageDepth(404, 579, 123) + pebble(ground.x + 43, ground.y + 13) + pebble(ground.x + 84, ground.y - 6, .73)
       + renderCrowRig(pose) + pebble(held ? tip.x + 4 : ground.x + 4, (held ? tip.y : ground.y) + 4, 1.05);
   }
-  if (action === 'drop') return background + dropShot(progress, time, mood);
+  if (action === 'drop') return dropShot(progress, time, mood);
 
   const drink = action === 'drink';
   const sip = pulse(progress, .15, .57, drink ? .81 : .62, .97);
@@ -144,5 +143,5 @@ export function renderCrowStoryShot(action: CrowAction, visual: StorySceneVisual
   };
   const waterY = drink ? highWater : lowWater;
   const ripples = drink && sip > .96 ? ripple(crowBeakTip(pose).x, waterY + 3, (time * 2) % 1) : '';
-  return background + stageDepth(crowBesidePot.x, 579, 123) + pot(waterY, drink ? pebbleCount : 0, true, gulp * 2, ripples) + renderCrowRig(pose);
+  return stageDepth(crowBesidePot.x, 579, 123) + pot(waterY, drink ? pebbleCount : 0, true, gulp * 2, ripples) + renderCrowRig(pose);
 }

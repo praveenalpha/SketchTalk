@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ProjectResource, UpdateBriefRequest } from '@sketchtalk/contracts';
 import type { PlanResource } from '@sketchtalk/contracts/planPolicy';
 import type { GenerationResource } from '@sketchtalk/contracts/generationPolicy';
-import { crowActionProps, storyActionIds, storyCharacterIds, storyEmotionIds, storyEnvironmentIds, storyPropIds, type CrowAction, type PlanScene, type SceneVisual, type StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
+import { crowActionProps, elephantActionProps, storyActionIds, storyCharacterIds, storyEmotionIds, storyEnvironmentIds, storyPropIds, type CrowAction, type ElephantAction, type PlanScene, type SceneVisual, type StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import { estimateNarrationDurationSeconds, isNarrationTimingMismatch } from '@sketchtalk/contracts/planPolicy';
 import { briefLimits, countTrimmedCodePoints, defaultProjectSettings, projectDurationOptions, projectVoiceOptions } from '@sketchtalk/contracts/briefPolicy';
 import type { ReviewDisposition, ReviewFinding, ReviewResource } from '@sketchtalk/contracts/reviewPolicy';
@@ -48,23 +48,38 @@ const reviewSeverityLabels: Record<ReviewFinding['severity'], string> = {
 };
 const maxIdeaChatMessages = 40;
 
-const crowActionLabels: Partial<Record<StorySceneVisual['action'], string>> = {
+const storyActionLabels: Partial<Record<StorySceneVisual['action'], string>> = {
   fly: 'Fly and look below',
   land: 'Land on the pot',
   reach: 'Reach for low water',
   pick_up: 'Pick up a pebble',
   drop: 'Drop pebbles and raise the water',
   drink: 'Drink from the pot',
+  try_balloons: 'Try to lift off with balloons',
+  try_wings: 'Flap the wings and hop',
+  notice_canyon: 'Spot a friend across the canyon',
+  lift_log: 'Lift a log to build a bridge',
+  cross_bridge: 'Cross the finished bridge',
 };
 
 function crowActionProp(action: StorySceneVisual['action']): StorySceneVisual['prop'] | undefined {
   return Object.hasOwn(crowActionProps, action) ? crowActionProps[action as CrowAction] : undefined;
 }
 
+function elephantActionProp(action: StorySceneVisual['action']): StorySceneVisual['prop'] | undefined {
+  return Object.hasOwn(elephantActionProps, action) ? elephantActionProps[action as ElephantAction] : undefined;
+}
+
+function fixedStoryProp(action: StorySceneVisual['action']): StorySceneVisual['prop'] | undefined {
+  return crowActionProp(action) ?? elephantActionProp(action);
+}
+
 function availableStoryActions(visual: StorySceneVisual) {
-  return visual.characters.length === 1 && visual.characters[0]?.type === 'crow'
-    ? storyActionIds
-    : storyActionIds.filter((action) => crowActionProp(action) === undefined);
+  return storyActionIds.filter((action) => {
+    if (crowActionProp(action) !== undefined) return visual.characters.length === 1 && visual.characters[0]?.type === 'crow';
+    if (elephantActionProp(action) !== undefined) return visual.characters[0]?.type === 'elephant';
+    return true;
+  });
 }
 
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -826,22 +841,23 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                           <p className="project-plan-estimate">Pointers: {scene.visual.pointers.map((pointer) => `${pointer.label} at ${pointer.index}`).join(' · ') || 'None'}</p>
                         </>}
                         {scene.visual.type === 'story_scene' && <>
-                          {crowActionProp(scene.visual.action) !== undefined && <p className="project-plan-estimate">This shot uses one crow and a matching object. Change the action to choose a different character or object.</p>}
+                          {crowActionProp(scene.visual.action) !== undefined && <p className="project-plan-estimate">This shot uses one crow and a matching object.</p>}
+                          {elephantActionProp(scene.visual.action) !== undefined && <p className="project-plan-estimate">This shot uses a lead elephant, the canyon setting, and a matching object.</p>}
                           <label htmlFor={`scene-environment-${scene.sceneId}`}>Setting</label>
-                          <select id={`scene-environment-${scene.sceneId}`} value={scene.visual.environment} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, environment: event.target.value as StorySceneVisual['environment'] } }) : current)}>
+                          <select id={`scene-environment-${scene.sceneId}`} value={scene.visual.environment} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan || elephantActionProp(scene.visual.action) !== undefined} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, environment: event.target.value as StorySceneVisual['environment'] } }) : current)}>
                             {storyEnvironmentIds.map((environment) => <option key={environment} value={environment}>{environment}</option>)}
                           </select>
                           <label htmlFor={`scene-action-${scene.sceneId}`}>Scene action</label>
                           <select id={`scene-action-${scene.sceneId}`} value={scene.visual.action} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => {
                             const action = event.target.value as StorySceneVisual['action'];
                             updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene'
-                              ? { ...current, visual: { ...current.visual, action, prop: crowActionProp(action) ?? current.visual.prop } }
+                              ? { ...current, visual: { ...current.visual, action, prop: fixedStoryProp(action) ?? current.visual.prop, environment: elephantActionProp(action) !== undefined ? 'canyon' : current.visual.environment } }
                               : current);
                           }}>
-                            {availableStoryActions(scene.visual).map((action) => <option key={action} value={action}>{crowActionLabels[action] ?? action}</option>)}
+                            {availableStoryActions(scene.visual).map((action) => <option key={action} value={action}>{storyActionLabels[action] ?? action}</option>)}
                           </select>
                           <label htmlFor={`scene-prop-${scene.sceneId}`}>Main object</label>
-                          <select id={`scene-prop-${scene.sceneId}`} value={scene.visual.prop} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan || crowActionProp(scene.visual.action) !== undefined} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, prop: event.target.value as StorySceneVisual['prop'] } }) : current)}>
+                          <select id={`scene-prop-${scene.sceneId}`} value={scene.visual.prop} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan || fixedStoryProp(scene.visual.action) !== undefined} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, prop: event.target.value as StorySceneVisual['prop'] } }) : current)}>
                             {storyPropIds.map((prop) => <option key={prop} value={prop}>{prop}</option>)}
                           </select>
                           {scene.visual.characters.map((character, characterIndex) => <div className="project-scene-character" key={`${scene.sceneId}-${characterIndex}`}>
@@ -849,7 +865,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                             <label htmlFor={`scene-character-name-${scene.sceneId}-${characterIndex}`}>Name</label>
                             <input id={`scene-character-name-${scene.sceneId}-${characterIndex}`} value={character.name} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, characters: current.visual.characters.map((entry, entryIndex) => entryIndex === characterIndex ? { ...entry, name: event.target.value } : entry) } }) : current)} />
                             <label htmlFor={`scene-character-type-${scene.sceneId}-${characterIndex}`}>Character style</label>
-                            <select id={`scene-character-type-${scene.sceneId}-${characterIndex}`} value={character.type} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan || (scene.visual.type === 'story_scene' && crowActionProp(scene.visual.action) !== undefined)} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, characters: current.visual.characters.map((entry, entryIndex) => entryIndex === characterIndex ? { ...entry, type: event.target.value as StorySceneVisual['characters'][number]['type'] } : entry) } }) : current)}>
+                            <select id={`scene-character-type-${scene.sceneId}-${characterIndex}`} value={character.type} disabled={plan.status !== 'draft' || isSavingPlan || isApprovingPlan || (scene.visual.type === 'story_scene' && characterIndex === 0 && fixedStoryProp(scene.visual.action) !== undefined)} onChange={(event) => updateScene(scene.sceneId, (current) => current.visual.type === 'story_scene' ? ({ ...current, visual: { ...current.visual, characters: current.visual.characters.map((entry, entryIndex) => entryIndex === characterIndex ? { ...entry, type: event.target.value as StorySceneVisual['characters'][number]['type'] } : entry) } }) : current)}>
                               {storyCharacterIds.map((type) => <option key={type} value={type}>{type}</option>)}
                             </select>
                             <label htmlFor={`scene-character-emotion-${scene.sceneId}-${characterIndex}`}>Expression</label>

@@ -21,6 +21,8 @@ import { createCaptionCues, toWebVtt } from './captions.js';
 import { getPrivateArtifactStorage } from './artifactStorage.js';
 import { renderScenePng } from './svgSceneRenderer.js';
 import { isCrowAction } from './crowStoryShots.js';
+import { isElephantAction } from './heavyLiftShots.js';
+import { getOpenToonzConfig, renderOpenToonzShot } from './openToonzRenderer.js';
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
 if (!projectId) throw new Error('FIREBASE_PROJECT_ID is required by the generation worker.');
@@ -229,7 +231,8 @@ function writeGenerationUsageEvents(
   const renderMs = Number.isSafeInteger(usageSummary.renderDurationMs) ? usageSummary.renderDurationMs as number : 0;
   if (renderMs > 0) {
     transaction.set(projectRef.collection('usageEvents').doc(`${generationId}_render`), {
-      generationId, operation: 'render', stage: 'rendering', provider: 'ffmpeg-resvg', modelOrVoiceId: 'diagram-renderer-v1',
+      generationId, operation: 'render', stage: 'rendering',
+      provider: Number(usageSummary.openToonzScenes) > 0 ? 'opentoonz-ffmpeg' : 'ffmpeg-resvg', modelOrVoiceId: null,
       units: { milliseconds: renderMs }, estimatedCostUsd: null, actualCostUsd: null, billingRisk: 'none', outcome,
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
@@ -447,22 +450,30 @@ async function buildVideo(
   captionsPath: string,
   outputPath: string,
   onSceneRendered: (completedScenes: number) => Promise<void>,
-): Promise<void> {
+): Promise<number> {
   const filterParts: string[] = [];
   const concatInputs: string[] = [];
   const args: string[] = ['-hide_banner', '-loglevel', 'error'];
+  const openToonz = scenes.some(({ visual }) => visual.type === 'story_scene') ? getOpenToonzConfig() : null;
+  let openToonzScenes = 0;
   for (let index = 0; index < scenes.length; index += 1) {
     const scene = scenes[index]!;
-    const fps = scene.visual.type === 'story_scene' && isCrowAction(scene.visual.action) ? outputFrameRate : sceneAnimationFrameRate;
+    const visual = scene.visual;
+    const fps = visual.type === 'story_scene' && (isCrowAction(visual.action) || isElephantAction(visual.action)) ? outputFrameRate : sceneAnimationFrameRate;
     const frameCount = Math.max(2, Math.ceil(durations[index]! * fps));
     if (frameCount > generationLimits.maxArtifactDurationSeconds * fps) throw new Error('render_duration_invalid');
     const scenePrefix = `scene-${String(index + 1).padStart(2, '0')}`;
-    for (let frame = 0; frame < frameCount; frame += 1) {
-      const progress = frame / (frameCount - 1);
-      const framePath = join(directory, `${scenePrefix}-${String(frame + 1).padStart(4, '0')}.png`);
-      await writeFile(framePath, renderScenePng(scene, progress, frame / fps));
+    let scenePattern = join(directory, `${scenePrefix}-%04d.png`);
+    if (openToonz && visual.type === 'story_scene') {
+      scenePattern = await renderOpenToonzShot(directory, scenePrefix, visual, frameCount, fps, openToonz);
+      openToonzScenes += 1;
+    } else {
+      for (let frame = 0; frame < frameCount; frame += 1) {
+        const progress = frame / (frameCount - 1);
+        const framePath = join(directory, `${scenePrefix}-${String(frame + 1).padStart(4, '0')}.png`);
+        await writeFile(framePath, renderScenePng(scene, progress, frame / fps));
+      }
     }
-    const scenePattern = join(directory, `${scenePrefix}-%04d.png`);
     args.push('-framerate', String(fps), '-start_number', '1', '-i', scenePattern, '-i', audioPaths[index]!);
     filterParts.push(`[${index * 2}:v]fps=${outputFrameRate},setsar=1,format=yuv420p[v${index}]`);
     filterParts.push(`[${index * 2 + 1}:a]apad,atrim=duration=${durations[index]}[a${index}]`);
@@ -472,8 +483,11 @@ async function buildVideo(
   const captionFilterPath = captionsPath.replace(/\\/gu, '\\\\').replace(/:/gu, '\\:').replace(/'/gu, "\\'");
   filterParts.push(`${concatInputs.join('')}concat=n=${scenes.length}:v=1:a=1[v][a]`);
   filterParts.push(`[v]subtitles=filename='${captionFilterPath}':force_style='FontName=DejaVu Sans,FontSize=23,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=3,BackColour=&HCC34446D,Alignment=2,MarginV=45'[vc]`);
-  args.push('-filter_complex', filterParts.join(';'), '-map', '[vc]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-y', outputPath);
+  args.push('-filter_complex', filterParts.join(';'), '-map', '[vc]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart');
+  if (openToonzScenes > 0) args.push('-metadata', `comment=Story shots composited in OpenToonz: ${openToonzScenes}`);
+  args.push('-y', outputPath);
   await runProcess(ffmpegInstaller.path, args);
+  return openToonzScenes;
 }
 
 async function settleSuccess(
@@ -606,7 +620,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
     await updateStage(generationRef, claim.leaseId, stage, 50, usageSummary);
     const outputPath = join(directory, 'output.mp4');
     const renderStart = Date.now();
-    await buildVideo(directory, claim.planScenes, audioResults.map((result) => result.path), videoDurations, captionsPath, outputPath,
+    usageSummary.openToonzScenes = await buildVideo(directory, claim.planScenes, audioResults.map((result) => result.path), videoDurations, captionsPath, outputPath,
       async (completedScenes) => updateStage(generationRef, claim.leaseId, stage, 50 + Math.round(completedScenes / claim.planScenes.length * 25), usageSummary));
     usageSummary.renderDurationMs = Date.now() - renderStart;
 
@@ -655,7 +669,7 @@ export async function processGenerationTask(task: GenerationTask): Promise<'proc
     console.info(JSON.stringify({
       event: 'generation_completed', severity: 'INFO', projectId: task.projectId,
       generationId: task.generationId, attemptCount: claim.generationData.attemptCount,
-      renderDurationMs: usageSummary.renderDurationMs, elapsedMs: Date.now() - startedAt,
+      renderDurationMs: usageSummary.renderDurationMs, openToonzScenes: usageSummary.openToonzScenes, elapsedMs: Date.now() - startedAt,
       artifactBytes: videoBytes.byteLength, demoMode: claim.generationData.demoMode === true,
     }));
     return 'processed';
@@ -696,7 +710,8 @@ export async function runLocalGenerationWorker(): Promise<void> {
   if (narration !== 'silent' && (narration !== 'macos' || !canUseMacOsNarration())) {
     throw new Error('Local narration requires GENERATION_LOCAL_NARRATION=macos on a Mac worker using the Firestore emulator.');
   }
-  console.info(JSON.stringify({ event: 'local_generation_worker_started', severity: 'INFO', mode: 'local-fake', narration }));
+  const storyRenderer = getOpenToonzConfig() ? 'opentoonz' : 'svg';
+  console.info(JSON.stringify({ event: 'local_generation_worker_started', severity: 'INFO', mode: 'local-fake', narration, storyRenderer }));
   let stopping = false;
   process.once('SIGINT', () => { stopping = true; });
   process.once('SIGTERM', () => { stopping = true; });

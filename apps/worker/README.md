@@ -32,7 +32,13 @@ The local fake mode renders validated SVG scenes to MP4, sampling motion at 12 f
 
 Story scenes use full-frame illustrated sets, reusable character poses, and action-specific timing. The crow shots sample at 24 fps and cover flight, landing, reaching for low water, picking up a pebble, dropping pebbles, and drinking. During the drop, the pebble makes contact before the water rises and the crow reacts. Other story actions include walking with a prop, handing it to a second character, pouring, and reacting to a flower blooming.
 
-The worker renders the animation with its existing SVG and FFmpeg pipeline. The OpenToonz spike served as a reference for composition and timing. Approved story plans use the new renderer on their next successful generation. Create a fresh script and scenes if the older plan uses diagrams or lacks the story actions you want. Stored downloads show the animation from their own generation.
+### OpenToonz story rendering
+
+With OpenToonz 1.8 available locally, set `OPENTOONZ_TCOMPOSER` to the absolute path of its bundled `tcomposer` executable and `OPENTOONZ_STUFF_DIR` to the absolute path of its resource directory. Restart the worker after changing these settings. SketchTalk writes the approved artwork as separate setting and action levels, builds an OpenToonz exposure sheet for each story shot, and uses `tcomposer` to composite the frames. FFmpeg assembles the MP4 with narration and captions. A finished export records the number of OpenToonz shots in its MP4 comment and the worker log.
+
+With both settings omitted, the existing SVG renderer composites the story. Diagram scenes continue to use SVG. A configured OpenToonz export that fails surfaces a render failure. The default cloud worker image uses the SVG renderer.
+
+**The Heavy Lift** uses five canyon shots for Barnaby's balloon attempt, his wing attempt, spotting Pip across the gap, lifting a log with his trunk, and crossing the completed bridge. Create a new draft and approve it to replace an older storyboard. Every MP4 records the results of its own approved generation.
 
 ```sh
 npm run dev:generation-worker

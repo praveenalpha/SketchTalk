@@ -1,9 +1,10 @@
 import { Resvg } from '@resvg/resvg-js';
 import { parseSceneVisual } from '@sketchtalk/contracts/scenePolicy';
-import type { PlanScene, SceneVisual } from '@sketchtalk/contracts/scenePolicy';
+import type { PlanScene, SceneVisual, StorySceneVisual } from '@sketchtalk/contracts/scenePolicy';
 import { isCrowAction, renderCrowStoryShot } from './crowStoryShots.js';
+import { isElephantAction, renderHeavyLiftShot } from './heavyLiftShots.js';
 import { renderStoryScene } from './storySceneRenderer.js';
-import { storyFrameWidth as width, storyFrameHeight as height } from './storyStage.js';
+import { storyFrameWidth as width, storyFrameHeight as height, storyStage } from './storyStage.js';
 const escapeXml = (value: string) => value.replace(/[&<>"']/gu, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]!);
 
 function wrapText(value: string, max = 28): string[] {
@@ -89,14 +90,31 @@ function renderVisual(parsed: Exclude<SceneVisual, { type: 'story_scene' }>, pro
   return '';
 }
 
+function storySvg(contents: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${contents}</svg>`;
+}
+
+export function renderStoryLayers(visual: StorySceneVisual, progress: number, elapsedSeconds: number): { stage: string; action: string } {
+  if (isCrowAction(visual.action)) {
+    return { stage: storyStage(visual.environment, visual.action === 'fly' ? progress * 65 : 0),
+      action: renderCrowStoryShot(visual.action, visual, progress, elapsedSeconds) };
+  }
+  if (isElephantAction(visual.action)) {
+    return { stage: storyStage(visual.environment), action: renderHeavyLiftShot(visual.action, visual, progress, elapsedSeconds) };
+  }
+  return renderStoryScene(visual, progress, elapsedSeconds);
+}
+
+export function renderStoryLayerPng(contents: string): Uint8Array {
+  return new Resvg(storySvg(contents), { font: { loadSystemFonts: false } }).render().asPng();
+}
+
 export function renderSceneSvg(scene: PlanScene, progress = 1, elapsedSeconds = progress * scene.durationSeconds): string {
   const visual = parseSceneVisual(scene.visual);
   const sceneProgress = clamp01(progress);
   if (visual.type === 'story_scene') {
-    const shot = isCrowAction(visual.action)
-      ? renderCrowStoryShot(visual.action, visual, sceneProgress, elapsedSeconds)
-      : renderStoryScene(visual, sceneProgress, elapsedSeconds);
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${shot}</svg>`;
+    const { stage, action } = renderStoryLayers(visual, sceneProgress, elapsedSeconds);
+    return storySvg(stage + action);
   }
   const titleLines = wrapText(visual.title, 30);
   const title = visual.type === 'title_card' ? ''

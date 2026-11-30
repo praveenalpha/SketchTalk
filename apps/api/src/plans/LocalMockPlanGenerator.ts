@@ -1,5 +1,6 @@
 import type { PlanDraftInput } from '@sketchtalk/contracts/planPolicy';
 import type { PlanGenerationInput, PlanGenerator } from './PlanGenerator.js';
+import { heavyLiftPlan, isHeavyLift } from './heavyLiftPlan.js';
 import { crowFablePlan, isCrowFable } from './crowFablePlan.js';
 
 function sceneDurations(target: number): number[] {
@@ -23,10 +24,13 @@ function makeScenes(input: PlanGenerationInput, scriptParts: string[], visuals: 
 export class LocalMockPlanGenerator implements PlanGenerator {
   readonly provider = 'local-mock';
   readonly modelId = 'deterministic-plan-v1';
-  readonly promptVersion = 'mock-plan-v4';
+  readonly promptVersion = 'mock-plan-v5';
 
   async generate(input: PlanGenerationInput) {
     const text = input.description.toLowerCase();
+    if (isHeavyLift(text)) {
+      return { output: heavyLiftPlan(input.targetDurationSeconds), usage: { inputTokens: null, outputTokens: null } };
+    }
     if (isCrowFable(text)) {
       return { output: crowFablePlan(input.targetDurationSeconds), usage: { inputTokens: null, outputTokens: null } };
     }
