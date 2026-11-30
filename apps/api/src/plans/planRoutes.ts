@@ -208,7 +208,7 @@ export function registerPlanRoutes(app: FastifyInstance): void {
     const planRef = projectRef.collection('plans').doc(planId);
     const usageRef = reservation ? projectRef.collection('usageEvents').doc(id('use')) : null;
     const estimatedCostUsd = generated.usage.inputTokens !== null && generated.usage.outputTokens !== null
-      ? (generated.usage.inputTokens * 0.1 + generated.usage.outputTokens * 0.4) / 1_000_000
+      ? (generated.usage.inputTokens * 0.3 + generated.usage.outputTokens * 2.5) / 1_000_000
       : 0;
     let isCurrent = false;
     try {
